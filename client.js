@@ -3377,7 +3377,9 @@ window.__ModuleLoader__.load({
               (isLevelThree ? ' dshbt-level-three' : '') +
               (drop === id ? ' dshbt-drop' : '') +
               (activeId === id ? ' dshbt-active' : ''),
-            style: { paddingLeft: 4 + depth * 10 },
+            // Root chats sit deeper than the workspace heading, so a chat
+            // that became a parent folder never reads as a workspace.
+            style: { paddingLeft: 12 + depth * 10 },
             draggable: true,
             onDragStart: function (e) {
               dragSrc = id;

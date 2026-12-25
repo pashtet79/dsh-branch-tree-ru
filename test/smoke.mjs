@@ -598,6 +598,10 @@ ok(
   branchRows[0].props.style.paddingLeft > folderRows[0].props.style.paddingLeft,
   'child row is indented relative to the level-two conversation',
 );
+ok(
+  folderRows[0].props.style.paddingLeft === 12 && branchRows[0].props.style.paddingLeft === 22,
+  'root folder sits right of the workspace heading; nested branch keeps a 10px step',
+);
 ok(byClass(browser, 'dshbt-bubble').length === 0, 'no conversation level is rendered as a text bubble');
 const plainLevelTwoRows = byClass(browser, 'dshbt-level-two').filter((row) => !row.props.className.includes('dshbt-folder'));
 ok(plainLevelTwoRows.length === 1 && !plainLevelTwoRows[0].props.className.includes('dshbt-bubble'), 'branchless level-two conversations remain plain rows');

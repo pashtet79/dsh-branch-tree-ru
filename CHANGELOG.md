@@ -2,6 +2,11 @@
 
 All notable changes to `dsh-branch-tree`. Format loosely follows [Keep a Changelog](https://keepachangelog.com/); versions follow semver.
 
+## [1.3.1-ru.6] — 2026-12-26
+
+### Changed
+- Верхние строки чатов (`depth = 0`) сдвинуты вправо: `paddingLeft = 12 + depth * 10` (12 / 22 / 32 / 42 px). Чат, ставший родительской папкой, больше не выглядит как заголовок рабочего пространства; вложенные ветки сохраняют шаг 10 px.
+
 ## [1.3.1-ru.5] — 2026-12-25
 
 Русский форк `dsh-branch-tree-ru` (исходный `dsh-branch-tree` 1.3.1, автор оригинала Yige Bao / YB313, лицензия MIT).
