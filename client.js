@@ -46,7 +46,7 @@ window.__ModuleLoader__.load({
         moved: '已移到该工作区',
         nestBlocked: '不能移到自己或自己的子项里',
         moveFailed: '移动失败',
-        dragHint: '拖到文件夹上即归入其下，拖到工作区标题即整体移过去',
+        dragHint: '直接拖动可调整顺序；按住 Alt 拖到某一行上可归入其下；拖到工作区标题可整体移过去',
         bindFolder: '设为子工作区（建目录）',
         bindOk: '子工作区已建',
         bindExists: '已经是子工作区',
@@ -65,13 +65,17 @@ window.__ModuleLoader__.load({
         wsRenameFailed: '重命名失败：',
         allChats: '全部对话',
         noChats: '暂无对话',
+        reordered: '顺序已保存',
+        resetOrder: '按活动时间排序',
+        orderReset: '已恢复按活动时间排序',
+        dropNestBadge: '归入此文件夹',
       },
       en: {
         nested: 'Moved under that folder',
         moved: 'Moved to that workspace',
         nestBlocked: 'Cannot nest a node inside itself or its children',
         moveFailed: 'Move failed',
-        dragHint: 'Drop on a folder to nest, on a workspace title to move',
+        dragHint: 'Drag to reorder; hold Alt and drop on a row to nest; drop on a workspace title to move',
         bindFolder: 'Make sub-workspace (real folder)',
         bindOk: 'Sub-workspace created',
         bindExists: 'Already a sub-workspace',
@@ -90,13 +94,17 @@ window.__ModuleLoader__.load({
         wsRenameFailed: 'Rename failed: ',
         allChats: 'All conversations',
         noChats: 'No conversations yet',
+        reordered: 'Order saved',
+        resetOrder: 'Sort by activity',
+        orderReset: 'Sorted by activity again',
+        dropNestBadge: 'Nest here',
       },
       ru: {
         nested: 'Перемещено в эту папку',
         moved: 'Перемещено в это рабочее пространство',
         nestBlocked: 'Нельзя вложить элемент в себя или в его дочерние элементы',
         moveFailed: 'Не удалось переместить',
-        dragHint: 'Перетащите на папку, чтобы вложить, или на заголовок рабочего пространства, чтобы перенести целиком',
+        dragHint: 'Перетаскивайте строки, чтобы менять порядок; Alt+перетаскивание на строку — вложить; на заголовок пространства — перенести туда',
         bindFolder: 'Сделать подпапкой рабочего пространства (создать каталог)',
         bindOk: 'Подпапка рабочего пространства создана',
         bindExists: 'Уже является подпапкой рабочего пространства',
@@ -115,6 +123,10 @@ window.__ModuleLoader__.load({
         wsRenameFailed: 'Не удалось переименовать: ',
         allChats: 'Все диалоги',
         noChats: 'Диалогов пока нет',
+        reordered: 'Порядок сохранён',
+        resetOrder: 'Сортировать по активности',
+        orderReset: 'Сортировка снова по активности',
+        dropNestBadge: 'Вложить',
       },
     };
     const DICT = {
@@ -428,6 +440,7 @@ window.__ModuleLoader__.load({
         hidden: Array.isArray(parsed.hidden) ? parsed.hidden : [],
         archived: Array.isArray(parsed.archived) ? parsed.archived : [],
         archiveBox: parsed.archiveBox && typeof parsed.archiveBox === 'object' ? parsed.archiveBox : {},
+        orders: parsed.orders && typeof parsed.orders === 'object' ? parsed.orders : {},
       };
       return cache;
     }
@@ -525,6 +538,7 @@ window.__ModuleLoader__.load({
       next.hidden = Array.isArray(next.hidden) ? next.hidden : [];
       next.archived = Array.isArray(next.archived) ? next.archived : [];
       next.archiveBox = next.archiveBox && typeof next.archiveBox === 'object' ? next.archiveBox : {};
+      next.orders = next.orders && typeof next.orders === 'object' ? next.orders : {};
       cache = next;
       try {
         window.localStorage.setItem(STORE_KEY, JSON.stringify(next));
@@ -532,7 +546,7 @@ window.__ModuleLoader__.load({
       emit();
     }
     function resetStore() {
-      cache = { masters: [], branches: [], folders: {}, hidden: [], archived: [], archiveBox: {} };
+      cache = { masters: [], branches: [], folders: {}, hidden: [], archived: [], archiveBox: {}, orders: {} };
       try {
         window.localStorage.setItem(STORE_KEY, JSON.stringify(cache));
       } catch (e) {}
@@ -671,6 +685,47 @@ window.__ModuleLoader__.load({
       }).sort(function (a, b) {
         return b.activity - a.activity || a.index - b.index;
       }).map(function (entry) { return entry.id; });
+    }
+
+    // A manual order is a plain list of ids per list container ("ws:<workspace>"
+    // for root conversations, "kids:<parent>" for children of a tree node). It
+    // wins over the activity order until the user resets it from the row menu.
+    // Ids added later do not get lost: they follow the pinned ones in the
+    // current activity order.
+    function orderByManualOrder(ids, saved) {
+      const list = (ids || []).slice();
+      if (!Array.isArray(saved) || !saved.length) return list;
+      const rank = new Map();
+      saved.forEach(function (id, index) {
+        if (!rank.has(id)) rank.set(id, index);
+      });
+      if (!rank.size) return list;
+      return list.map(function (id, index) {
+        return { id: id, index: index, rank: rank.has(id) ? rank.get(id) : saved.length + index };
+      }).sort(function (a, b) {
+        return a.rank - b.rank || a.index - b.index;
+      }).map(function (entry) { return entry.id; });
+    }
+    function reorderIds(ids, dragId, targetId, placement) {
+      const list = (ids || []).slice();
+      if (!dragId || !targetId || dragId === targetId) return list;
+      const from = list.indexOf(dragId);
+      if (from < 0 || list.indexOf(targetId) < 0) return list;
+      list.splice(from, 1);
+      const at = list.indexOf(targetId);
+      list.splice(at + (placement === 'after' ? 1 : 0), 0, dragId);
+      return list;
+    }
+    function dropPlacementBefore(e) {
+      let rect = null;
+      try {
+        rect = e && e.currentTarget && typeof e.currentTarget.getBoundingClientRect === 'function'
+          ? e.currentTarget.getBoundingClientRect()
+          : null;
+      } catch (err) {}
+      const y = e && typeof e.clientY === 'number' ? e.clientY : NaN;
+      if (!rect || !(rect.height > 0) || !Number.isFinite(y)) return true;
+      return y < rect.top + rect.height / 2;
     }
 
     // Drag-and-drop reparenting. Any session row can be dragged onto a folder
@@ -2561,6 +2616,9 @@ window.__ModuleLoader__.load({
       const sDrop = useState(null);
       const drop = sDrop[0];
       const setDrop = sDrop[1];
+      const sDropAt = useState(null);
+      const dropAt = sDropAt[0];
+      const setDropAt = sDropAt[1];
       const sUnstarted = useState([]);
       const unstartedIds = sUnstarted[0];
       const setUnstartedIds = sUnstarted[1];
@@ -3139,6 +3197,27 @@ window.__ModuleLoader__.load({
         if (!silent) setNote(L('nested'));
         return true;
       }
+      function applyReorder(srcId, targetId, placement, containerKey, siblings) {
+        const list = Array.isArray(siblings) ? siblings : [];
+        if (!containerKey || !srcId || !targetId || srcId === targetId) return false;
+        if (list.indexOf(srcId) < 0 || list.indexOf(targetId) < 0) return false;
+        const s = loadStore();
+        const next = pinStartFirst(reorderIds(list, srcId, targetId, placement));
+        const orders = Object.assign({}, s.orders);
+        orders[containerKey] = next;
+        saveStore(Object.assign({}, s, { orders: orders }));
+        setNote(L('reordered'));
+        return true;
+      }
+      function resetOrder(containerKey) {
+        const s = loadStore();
+        if (!containerKey || !s.orders || !s.orders[containerKey]) return false;
+        const orders = Object.assign({}, s.orders);
+        delete orders[containerKey];
+        saveStore(Object.assign({}, s, { orders: orders }));
+        setNote(L('orderReset'));
+        return true;
+      }
 
       async function renameWorkspace(ws) {
         const svc = service(ctx, 'workspaces');
@@ -3193,10 +3272,11 @@ window.__ModuleLoader__.load({
           onDragEnd: function () {
             setDrag(null);
             setDrop(null);
+            setDropAt(null);
           },
           onDragOver: function (e) {
             if (!drag || drag === id) return;
-            if (canNest(store, drag, id)) {
+            if (e && e.altKey && canNest(store, drag, id)) {
               if (e && typeof e.preventDefault === 'function') e.preventDefault();
               setDrop(id);
             }
@@ -3208,10 +3288,10 @@ window.__ModuleLoader__.load({
             if (e && typeof e.preventDefault === 'function') e.preventDefault();
             const src = drag || (e && e.dataTransfer && e.dataTransfer.getData('text/plain'));
             setDrop(null);
+            setDropAt(null);
             setDrag(null);
             if (!src) return;
-            // Plain drops intentionally do nothing; Alt-drag is the explicit
-            // gesture for changing the session tree.
+            // The cascade list is not sortable; Alt-drag is the only gesture here.
             if (e && e.altKey) applyNest(String(src), id, false);
           },
         };
@@ -3272,7 +3352,7 @@ window.__ModuleLoader__.load({
         }
       }
 
-      function renderMenu(row) {
+      function renderMenu(row, containerKey) {
         if (menu !== row.id) return null;
         const items = [
           {
@@ -3311,6 +3391,14 @@ window.__ModuleLoader__.load({
             },
           },
         ];
+        if (containerKey && store.orders && store.orders[containerKey])
+          items.push({
+            key: 'sortActivity',
+            label: L('resetOrder'),
+            run: function () {
+              resetOrder(containerKey);
+            },
+          });
         if (isArchived(row.id))
           items.push({
             key: 'unarchive',
@@ -3354,7 +3442,7 @@ window.__ModuleLoader__.load({
         );
       }
 
-      function renderRow(session, depth, isBranch, group) {
+      function renderRow(session, depth, isBranch, group, containerKey, siblings) {
         const id = session.id;
         const title = titleOf(id, isBranch ? session.name : undefined);
         const kids = (group && group.children) || [];
@@ -3376,6 +3464,7 @@ window.__ModuleLoader__.load({
               (isLevelTwo ? ' dshbt-level-two' : '') +
               (isLevelThree ? ' dshbt-level-three' : '') +
               (drop === id ? ' dshbt-drop' : '') +
+              (dropAt && dropAt.id === id ? (dropAt.before ? ' dshbt-drop-before' : ' dshbt-drop-after') : '') +
               (activeId === id ? ' dshbt-active' : ''),
             // Root chats sit deeper than the workspace heading, so a chat
             // that became a parent folder never reads as a workspace.
@@ -3395,17 +3484,32 @@ window.__ModuleLoader__.load({
               dragSrc = null;
               setDrag(null);
               setDrop(null);
+              setDropAt(null);
             },
             onDragOver: function (e) {
               const srcId = drag || dragSrc;
               if (!srcId || srcId === id) return;
-              if (!canNest(store, srcId, id)) return;
-              if (e && typeof e.preventDefault === 'function') e.preventDefault();
-              if (e && e.dataTransfer) e.dataTransfer.dropEffect = 'move';
-              if (drop !== id) setDrop(id);
+              if (e && e.altKey) {
+                // Alt is the explicit "nest into this folder" gesture: show the
+                // outlined target and a badge so it cannot be confused with the
+                // insertion line of a normal reorder drag.
+                if (!canNest(store, srcId, id)) return;
+                if (typeof e.preventDefault === 'function') e.preventDefault();
+                if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+                if (drop !== id) setDrop(id);
+                if (dropAt) setDropAt(null);
+                return;
+              }
+              if (drop === id) setDrop(null);
+              if (!Array.isArray(siblings) || siblings.indexOf(srcId) < 0) return;
+              if (typeof e.preventDefault === 'function') e.preventDefault();
+              if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+              const before = dropPlacementBefore(e);
+              if (!dropAt || dropAt.id !== id || dropAt.before !== before) setDropAt({ id: id, before: before });
             },
             onDragLeave: function () {
               if (drop === id) setDrop(null);
+              if (dropAt && dropAt.id === id) setDropAt(null);
             },
             onDrop: function (e) {
               if (e && typeof e.preventDefault === 'function') e.preventDefault();
@@ -3415,10 +3519,16 @@ window.__ModuleLoader__.load({
                 src = e.dataTransfer.getData('text/plain');
               }
               setDrop(null);
+              setDropAt(null);
               setDrag(null);
               dragSrc = null;
               if (!src) return;
-              if (e && e.altKey) applyNest(String(src), id, false);
+              if (e && e.altKey) {
+                applyNest(String(src), id, false);
+                return;
+              }
+              const before = dropPlacementBefore(e);
+              applyReorder(String(src), id, before ? 'before' : 'after', containerKey, siblings);
             },
             onClick: function (e) {
               if (e && e.target && e.target.closest && e.target.closest('button')) return;
@@ -3475,6 +3585,7 @@ window.__ModuleLoader__.load({
                   ? h('span', { className: 'dshbt-owned' }, '⌂')
                   : null
               ),
+          drop === id ? h('span', { className: 'dshbt-dropbadge' }, L('dropNestBadge')) : null,
           (function () {
             const running = !!(data.sessions.get(id) || {}).running;
             const status = running ? 'running' : taskStatuses[id];
@@ -3513,13 +3624,17 @@ window.__ModuleLoader__.load({
                   return;
                 }
                 const rect = e.currentTarget.getBoundingClientRect();
-                const count = 5 + (isArchived(id) ? 1 : 0) + (isBranch ? 1 : 0);
+                const count =
+                  5 +
+                  (isArchived(id) ? 1 : 0) +
+                  (isBranch ? 1 : 0) +
+                  (containerKey && store.orders && store.orders[containerKey] ? 1 : 0);
                 setMenuPos(menuPositionForRect(rect, count, window.innerWidth || 800, window.innerHeight || 600));
                 setMenu(id);
               },
             })
           ),
-          renderMenu({ id: id, title: title, isBranch: isBranch, group: group })
+          renderMenu({ id: id, title: title, isBranch: isBranch, group: group }, containerKey)
         );
       }
 
@@ -3620,15 +3735,22 @@ window.__ModuleLoader__.load({
         if (match(node.title) || match(node.name)) return true;
         return liveChildrenOf(node.id).some(nodeMatches);
       }
-      function renderNodes(id, depth, isBranch) {
+      function renderNodes(id, depth, isBranch, containerKey, siblings) {
         if (!isLiveSession(id) || hiddenArchived(id) || unstartedIds.indexOf(id) >= 0) return [];
         const node = groupById.get(id);
         if (node && !nodeMatches(node)) return [];
         if (!node && !match(titleOf(id))) return [];
         const kids = node ? liveChildrenOf(node.id) : [];
-        const visible = sortActivityIds((q ? kids.filter(nodeMatches) : kids).map(function (child) {
+        const orderedKidIds = sortActivityIds(kids.map(function (child) {
           return child.id;
-        })).map(function (childId) {
+        }), 'kids:' + id);
+        const visibleIds = q
+          ? orderedKidIds.filter(function (childId) {
+              const child = groupById.get(childId);
+              return child && nodeMatches(child);
+            })
+          : orderedKidIds;
+        const visible = visibleIds.map(function (childId) {
           return groupById.get(childId);
         }).filter(Boolean);
         const isCollapsed = collapsed.indexOf(id) >= 0 && !q;
@@ -3644,13 +3766,15 @@ window.__ModuleLoader__.load({
                   masterTitle: node.masterTitle,
                   dir: node.dir,
                 }
-              : undefined
+              : undefined,
+            containerKey,
+            siblings
           ),
           renderDraft(id),
         ];
         if (visible.length && !isCollapsed) {
           visible.forEach(function (k) {
-            rows.push.apply(rows, renderNodes(k.id, depth + 1, true));
+            rows.push.apply(rows, renderNodes(k.id, depth + 1, true, 'kids:' + id, orderedKidIds));
           });
         }
         const bound = folderOf(store, id);
@@ -3658,10 +3782,11 @@ window.__ModuleLoader__.load({
           const own = data.workspaces.filter(function (x) {
             return x.id === bound.ws;
           })[0];
-          sortActivityIds(((own && own.sessionIds) || []).filter(function (sid) {
+          const boundIds = sortActivityIds(((own && own.sessionIds) || []).filter(function (sid) {
             return sid !== id && isLiveSession(sid) && !hiddenArchived(sid) && unstartedIds.indexOf(sid) < 0;
-          })).forEach(function (sid) {
-            rows.push(renderRow({ id: sid }, depth + 1, false, undefined));
+          }), 'ws:' + bound.ws);
+          boundIds.forEach(function (sid) {
+            rows.push(renderRow({ id: sid }, depth + 1, false, undefined, 'ws:' + bound.ws, boundIds));
           });
         }
         return rows;
@@ -3700,10 +3825,12 @@ window.__ModuleLoader__.load({
         const node = groupById.get(id);
         return node ? nodeMatches(node) : match(titleOf(id));
       };
-      const sortActivityIds = function (ids) {
-        return pinStartFirst(sortBySubtreeActivity(
+      const sortActivityIds = function (ids, orderKey) {
+        const active = sortBySubtreeActivity(
           ids, groupById, data.sessions, folderSessionIds, activityVisible, activityRankCache
-        ));
+        );
+        const saved = orderKey && store.orders ? store.orders[orderKey] : null;
+        return pinStartFirst(orderByManualOrder(active, saved));
       };
       const boundWs = boundWorkspaceIds(store);
       const storeHidden = loadStore().hidden || [];
@@ -3799,12 +3926,12 @@ window.__ModuleLoader__.load({
         .map(function (ws) {
           const top = sortActivityIds(ws.sessionIds.filter(function (id) {
             return isLiveSession(id) && !branchIds.has(id) && !hiddenArchived(id) && unstartedIds.indexOf(id) < 0;
-          }));
+          }), 'ws:' + ws.id);
           const rows = [];
           const wsKey = 'ws:' + ws.id;
           const wsCollapsed = collapsed.indexOf(wsKey) >= 0 && !q;
           top.forEach(function (id) {
-            rows.push.apply(rows, renderNodes(id, 0, false));
+            rows.push.apply(rows, renderNodes(id, 0, false, 'ws:' + ws.id, top));
           });
           return h(
             'div',
@@ -3819,6 +3946,7 @@ window.__ModuleLoader__.load({
                       if (!drag && !dragSrc) return;
                       if (e && typeof e.preventDefault === 'function') e.preventDefault();
                       setDrop('ws:' + ws.id);
+                      setDropAt(null);
                     },
                     onDragLeave: function () {
                       if (drop === 'ws:' + ws.id) setDrop(null);
@@ -3827,6 +3955,7 @@ window.__ModuleLoader__.load({
                       if (e && typeof e.preventDefault === 'function') e.preventDefault();
                       const src = drag || (e && e.dataTransfer && e.dataTransfer.getData('text/plain'));
                       setDrop(null);
+                      setDropAt(null);
                       setDrag(null);
                       dragSrc = null;
                       if (src) applyMoveToWorkspace(String(src), ws.id);
@@ -3944,7 +4073,7 @@ window.__ModuleLoader__.load({
         const branchCount = showBranchCounts && node && node.count > 0
           ? h('span', { className: 'dshbt-cascade-count' }, String(node.count))
           : null;
-        const children = sortActivityIds(kids.map(function (child) { return child.id; }))
+        const children = sortActivityIds(kids.map(function (child) { return child.id; }), 'kids:' + id)
           .map(function (childId) { return cascadeSessionNode(childId, path); })
           .filter(Boolean);
         return h(
@@ -4051,7 +4180,7 @@ window.__ModuleLoader__.load({
                 }).map(function (ws) {
                   const rootIds = sortActivityIds(ws.sessionIds.filter(function (id) {
                     return isLiveSession(id) && !branchIds.has(id) && !hiddenArchived(id) && unstartedIds.indexOf(id) < 0;
-                  }));
+                  }), 'ws:' + ws.id);
                   const wsPath = ['ws:' + ws.id];
                   const wsOpen = cascadePath.length > 0 && cascadePath[0] === wsPath[0];
                   return h(
@@ -4381,6 +4510,9 @@ window.__ModuleLoader__.load({
       '.dshbt-actions{display:none;align-items:center;gap:2px;flex:none;}',
       '.dshbt-row:hover .dshbt-actions{display:flex;}',
       '.dshbt-row.dshbt-drop{box-shadow:inset 0 0 0 1.5px ' + BRAND + ';background:rgba(36,123,191,.10);}',
+      '.dshbt-row.dshbt-drop-before{box-shadow:inset 0 2px 0 0 ' + BRAND + ';background:rgba(36,123,191,.06);}',
+      '.dshbt-row.dshbt-drop-after{box-shadow:inset 0 -2px 0 0 ' + BRAND + ';background:rgba(36,123,191,.06);}',
+      '.dshbt-dropbadge{flex:none;display:inline-flex;align-items:center;height:18px;padding:0 7px;border-radius:9px;background:' + BRAND + ';color:#fff;font-size:11px;font-weight:600;line-height:18px;white-space:nowrap;pointer-events:none;}',
       '.dshbt-ws-head.dshbt-drop{box-shadow:inset 0 0 0 1.5px ' + BRAND + ';border-radius:6px;background:rgba(36,123,191,.10);}',
       '.dshbt-icon-btn{width:22px;height:22px;display:flex;align-items:center;justify-content:center;border:0;background:none;padding:0;border-radius:5px;color:' + MUTED + ';cursor:pointer;}',
       '.dshbt-icon-btn:hover{background:' + BORDER + ';color:' + COLOR + ';}',
@@ -4560,6 +4692,9 @@ window.__ModuleLoader__.load({
         activityTime: activityTime,
         latestTimestamp: latestTimestamp,
         sortBySubtreeActivity: sortBySubtreeActivity,
+        orderByManualOrder: orderByManualOrder,
+        reorderIds: reorderIds,
+        dropPlacementBefore: dropPlacementBefore,
         sanitizeName: sanitizeName,
         createBranch: createBranch,
         loadStore: loadStore,

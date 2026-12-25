@@ -1399,5 +1399,192 @@ function makeInheritSource() {
   ok(oldCalls.fork.length === 1 && oldCalls.fork[0].atSeq === 22, 'opening mode still cuts at the end of the first turn (got ' + oldCalls.fork[0].atSeq + ')');
   ok(oldEntry.inheritMode === 'opening', 'opening mode records itself on the entry');
 }
+
+// -------------------------------------------- manual drag-and-drop ordering
+// Pure helpers: only neighbouring ids move; a missing/self target is a no-op.
+ok(
+  JSON.stringify(debug.reorderIds(['a', 'b', 'c', 'd'], 'd', 'b', 'before')) === '["a","d","b","c"]',
+  'reorderIds inserts a dragged id before its target'
+);
+ok(
+  JSON.stringify(debug.reorderIds(['a', 'b', 'c', 'd'], 'a', 'c', 'after')) === '["b","c","a","d"]',
+  'reorderIds inserts a dragged id after its target'
+);
+ok(
+  JSON.stringify(debug.reorderIds(['a', 'b', 'c'], 'c', 'a', 'before')) === '["c","a","b"]',
+  'reorderIds can move the last sibling to the front'
+);
+ok(
+  JSON.stringify(debug.reorderIds(['a', 'b'], 'a', 'a', 'after')) === '["a","b"]' &&
+    JSON.stringify(debug.reorderIds(['a', 'b'], 'a', 'missing', 'after')) === '["a","b"]',
+  'reorderIds ignores a self or unknown target'
+);
+ok(
+  JSON.stringify(debug.orderByManualOrder(['a', 'b', 'c', 'd'], ['c', 'a'])) === '["c","a","b","d"]',
+  'a saved order pins listed ids first and appends the rest'
+);
+ok(
+  JSON.stringify(debug.orderByManualOrder(['x', 'b', 'a'], ['a', 'b'])) === '["a","b","x"]',
+  'new ids follow a saved order instead of disappearing'
+);
+ok(
+  debug.dropPlacementBefore({ clientY: 5, currentTarget: { getBoundingClientRect: () => ({ top: 0, height: 40 }) } }) === true &&
+    debug.dropPlacementBefore({ clientY: 35, currentTarget: { getBoundingClientRect: () => ({ top: 0, height: 40 }) } }) === false,
+  'the upper half means before and the lower half means after'
+);
+
+debug.resetStore();
+const sortSnapshot = {
+  workspaces: [{ workspaceId: 'w1', path: '/x', title: 'PhD Dissertation', sessionIds: [MASTER, OTHER] }],
+  byId: {
+    [MASTER]: { id: MASTER, title: '制图小助手', blank: false },
+    [OTHER]: { id: OTHER, title: '文章小助手', blank: false },
+  },
+};
+const sortHook = hookOf(sortSnapshot);
+function sortTree() {
+  return renderWithState(Browser({ wide: true, useWorkspaces: sortHook, useSessions: sortHook }), null);
+}
+function rowByTitle(tree, part) {
+  return byClass(tree, 'dshbt-row').filter((r) => textOf(r).indexOf(part) >= 0)[0];
+}
+const dnd = {
+  store: {},
+  setData(k, v) { this.store[k] = v; },
+  getData(k) { return this.store[k] || ''; },
+  effectAllowed: '',
+};
+function dndEvent(y, extra) {
+  return Object.assign(
+    {
+      preventDefault() {},
+      stopPropagation() {},
+      dataTransfer: dnd,
+      clientY: y,
+      currentTarget: { getBoundingClientRect: () => ({ top: 0, height: 40 }) },
+    },
+    extra || {}
+  );
+}
+
+let orderTreeNow = sortTree();
+ok(
+  byClass(orderTreeNow, 'dshbt-title').map(textOf).join(',') === '制图小助手,文章小助手',
+  'ties start in the original workspace order'
+);
+let dragOther = rowByTitle(orderTreeNow, '文章小助手');
+let dragMaster = rowByTitle(orderTreeNow, '制图小助手');
+let writesFrom = stateWrites.length;
+dragOther.props.onDragStart(dndEvent(0));
+dragMaster.props.onDragOver(dndEvent(5));
+ok(
+  stateWrites.slice(writesFrom).some((w) => w.next && typeof w.next === 'object' && w.next.id === MASTER && w.next.before === true),
+  'the upper half of a row marks the insertion line before it'
+);
+dragMaster.props.onDragOver(dndEvent(35));
+ok(
+  stateWrites.slice(writesFrom).some((w) => w.next && typeof w.next === 'object' && w.next.id === MASTER && w.next.before === false),
+  'the lower half of a row marks the insertion line after it'
+);
+dragMaster.props.onDrop(dndEvent(5));
+ok(
+  JSON.stringify(debug.loadStore().orders['ws:w1']) === JSON.stringify([OTHER, MASTER]),
+  'a plain drop before a sibling stores the manual order'
+);
+ok(debug.loadStore().branches.length === 0, 'plain reorder keeps the hierarchy untouched');
+orderTreeNow = sortTree();
+ok(
+  byClass(orderTreeNow, 'dshbt-title').map(textOf).join(',') === '文章小助手,制图小助手',
+  'the reordered rows render in their new order'
+);
+const persistedStore = JSON.parse(window.localStorage.getItem('dsh.branch-tree.v1'));
+ok(
+  JSON.stringify(persistedStore.orders && persistedStore.orders['ws:w1']) === JSON.stringify([OTHER, MASTER]),
+  'the manual order is persisted in localStorage'
+);
+
+// Low-level drop for a normal sort is computed from the drop event itself, not
+// only from the last dragover state (this is also what makes the test possible
+// without a real React render loop).
+dragOther = rowByTitle(orderTreeNow, '文章小助手');
+dragMaster = rowByTitle(orderTreeNow, '制图小助手');
+dragOther.props.onDragStart(dndEvent(0));
+dragMaster.props.onDragOver(dndEvent(35));
+dragMaster.props.onDrop(dndEvent(35));
+ok(
+  JSON.stringify(debug.loadStore().orders['ws:w1']) === JSON.stringify([MASTER, OTHER]),
+  'dropping on the lower half puts the dragged chat after its target'
+);
+
+// Alt-hover is a distinct nest mode: it shows the outlined target and badge,
+// never the blue insertion line of a normal reorder drag.
+debug.resetStore();
+let altTree = sortTree();
+let altSource = rowByTitle(altTree, '文章小助手');
+let altTarget = rowByTitle(altTree, '制图小助手');
+writesFrom = stateWrites.length;
+altSource.props.onDragStart(dndEvent(0));
+altTarget.props.onDragOver(dndEvent(5, { altKey: true }));
+const altWrites = stateWrites.slice(writesFrom);
+const altDropWrite = altWrites.filter((w) => w.next === MASTER)[0];
+ok(!!altDropWrite, 'Alt-hover marks the target for the nest outline');
+ok(
+  !altWrites.some((w) => w.next && typeof w.next === 'object' && w.next.before !== undefined),
+  'Alt-hover does not show a sort insertion line'
+);
+if (altDropWrite) {
+  const seeded = {};
+  seeded[altDropWrite.index] = MASTER;
+  altTree = renderWithState(Browser({ wide: true, useWorkspaces: sortHook, useSessions: sortHook }), seeded);
+  const badgeRows = byClass(altTree, 'dshbt-row').filter((r) => byClass(r, 'dshbt-dropbadge').length > 0);
+  ok(
+    badgeRows.length === 1 && textOf(badgeRows[0]).indexOf('制图小助手') >= 0 && textOf(byClass(badgeRows[0], 'dshbt-dropbadge')[0]) === '归入此文件夹',
+    'the Alt-hover target shows a visible "nest here" badge'
+  );
+  ok(
+    (byClass(altTree, 'dshbt-row')[0].props.className + '').indexOf('dshbt-drop-before') < 0,
+    'the nest target is not styled as a sort insertion line'
+  );
+  const altRowNow = badgeRows[0];
+  writesFrom = stateWrites.length;
+  altRowNow.props.onDragOver(dndEvent(5));
+  ok(stateWrites.slice(writesFrom).some((w) => w.next === null), 'releasing Alt clears the nest outline');
+  altRowNow.props.onDrop(dndEvent(5, { altKey: true }));
+  ok(debug.loadStore().branches.length === 1, 'Alt-drop nests the dragged chat under the target');
+}
+
+// "Начало" stays first even if a user drops another chat before it.
+debug.resetStore();
+const START = 'session-99999999-9999-9999-9999-999999999999';
+const startSnapshot = {
+  workspaces: [{ workspaceId: 'w-start', path: '/s', title: 'Start', sessionIds: [OTHER, START, MASTER] }],
+  byId: {
+    [START]: { id: START, title: '_Default', blank: false },
+    [MASTER]: { id: MASTER, title: '制图小助手', blank: false },
+    [OTHER]: { id: OTHER, title: '文章小助手', blank: false },
+  },
+};
+const startHook = hookOf(startSnapshot);
+let startTree = renderWithState(Browser({ wide: true, useWorkspaces: startHook, useSessions: startHook }), null);
+ok(
+  byClass(startTree, 'dshbt-title').map(textOf)[0] === '开始',
+  'the _Default row is shown first'
+);
+let startRow = rowByTitle(startTree, '开始');
+let masterRowForPin = rowByTitle(startTree, '制图小助手');
+masterRowForPin.props.onDragStart(dndEvent(0));
+startRow.props.onDragOver(dndEvent(5));
+startRow.props.onDrop(dndEvent(5));
+startTree = renderWithState(Browser({ wide: true, useWorkspaces: startHook, useSessions: startHook }), null);
+ok(
+  byClass(startTree, 'dshbt-title').map(textOf)[0] === '开始',
+  '"Начало" remains the first row after a drop before it'
+);
+ok(
+  JSON.stringify(debug.loadStore().orders['ws:w-start']) === JSON.stringify([START, MASTER, OTHER]),
+  'the pin is applied before storing the manual order'
+);
+debug.resetStore();
+
 console.log(log.join('\n'));
 console.log(process.exitCode ? '\nSMOKE FAILED' : '\nSMOKE OK (' + log.length + ' checks)');
