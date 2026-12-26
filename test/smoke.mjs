@@ -1748,22 +1748,23 @@ const AGE_MIN = 60 * 1000;
 const AGE_HOUR = 60 * AGE_MIN;
 const AGE_DAY = 24 * AGE_HOUR;
 const AGE_NOW = Date.UTC(2026, 11, 26, 12, 0, 0);
+document.documentElement.lang = 'ru';
 const compactCases = [
-  [0, '00m', 'zero'],
-  [59 * 1000, '00m', 'under a minute'],
-  [AGE_MIN, '01m', 'one minute'],
-  [6 * AGE_MIN, '06m', 'six minutes'],
-  [43 * AGE_MIN, '43m', '43 minutes'],
-  [59 * AGE_MIN + 59 * 1000, '59m', 'last minute band'],
-  [AGE_HOUR, '01h', 'one hour'],
-  [2 * AGE_HOUR + 7 * AGE_MIN, '02h', 'two hours'],
-  [12 * AGE_HOUR, '12h', '12 hours'],
-  [23 * AGE_HOUR + 59 * AGE_MIN, '23h', 'last hour band'],
-  [AGE_DAY, '01d', 'one day'],
-  [7 * AGE_DAY + 6 * AGE_HOUR, '07d', 'seven days'],
-  [31 * AGE_DAY, '31d', '31 days'],
-  [45 * AGE_DAY, '45d', '45 days'],
-  [120 * AGE_DAY, '120d', '120 days'],
+  [0, '0м', 'zero'],
+  [59 * 1000, '0м', 'under a minute'],
+  [AGE_MIN, '1м', 'one minute'],
+  [6 * AGE_MIN, '6м', 'six minutes'],
+  [43 * AGE_MIN, '43м', '43 minutes'],
+  [59 * AGE_MIN + 59 * 1000, '59м', 'last minute band'],
+  [AGE_HOUR, '1ч', 'one hour'],
+  [2 * AGE_HOUR + 7 * AGE_MIN, '2ч', 'two hours'],
+  [12 * AGE_HOUR, '12ч', '12 hours'],
+  [23 * AGE_HOUR + 59 * AGE_MIN, '23ч', 'last hour band'],
+  [AGE_DAY, '1д', 'one day'],
+  [7 * AGE_DAY + 6 * AGE_HOUR, '7д', 'seven days'],
+  [31 * AGE_DAY, '31д', '31 days'],
+  [45 * AGE_DAY, '45д', '45 days'],
+  [120 * AGE_DAY, '120д', '120 days'],
 ];
 compactCases.forEach(function (entry) {
   ok(
@@ -1772,7 +1773,7 @@ compactCases.forEach(function (entry) {
   );
 });
 ok(debug.compactAge(0, AGE_NOW) === '' && debug.compactAge(null, AGE_NOW) === '', 'compact age is empty without an activity timestamp');
-ok(debug.compactAge(AGE_NOW + 5 * AGE_MIN, AGE_NOW) === '00m', 'a future timestamp clamps to 00m');
+ok(debug.compactAge(AGE_NOW + 5 * AGE_MIN, AGE_NOW) === '0м', 'a future timestamp clamps to 0м');
 ok(debug.OLD_AFTER_MS === 31 * AGE_DAY, 'the old-chat threshold is 31 days');
 ok(
   !debug.isOldActivity(AGE_NOW - 30 * AGE_DAY, AGE_NOW) &&
@@ -1796,10 +1797,12 @@ ok(
   'the age badge is small, muted and tabular',
 );
 ok(
-  cssCapture.includes('.dshbt-age-hover{display:none;}') &&
-    cssCapture.includes('.dshbt-row:hover>.dshbt-age-hover{display:inline;}') &&
-    cssCapture.includes('.dshbt-row:hover>.dshbt-count-rest{display:none;}'),
-  'hover CSS swaps the rest-state branch count for the prepared age in place',
+  !cssCapture.includes('.dshbt-age-hover') &&
+    !cssCapture.includes('.dshbt-count-rest') &&
+    cssCapture.includes('.dshbt-trail{') &&
+    cssCapture.includes('.dshbt-trail>.dshbt-iconbtn{width:16px;height:16px;}') &&
+    cssCapture.includes('.dshbt-dot{width:6px;height:6px;border-radius:50%;flex:none;}'),
+  'the time column is fixed at rest and a smaller status dot shares the right-hand trail slot with the restore arrow',
 );
 ok(
   cssCapture.includes('.dshbt-old{') && cssCapture.includes('.dshbt-old>.dshbt-ws-head'),
@@ -1904,8 +1907,25 @@ ok(
   'the old section sits directly above the archive section',
 );
 ok(
-  ageRows.every((row) => !byClass(row, 'dshbt-age')[0] || /^\d{2,}[mhd]$/.test(textOf(byClass(row, 'dshbt-age')[0]))),
-  'every aged row uses the compact NNm/NNh/NNd badge',
+  ageRows.every((row) => !byClass(row, 'dshbt-age')[0] || /^(?:0|[1-9]\d*)[мчд]$/.test(textOf(byClass(row, 'dshbt-age')[0]))),
+  'every aged row uses a Russian compact badge without insignificant leading zeros',
+);
+const ageArchiveRows = byClass(ageTree, 'dshbt-arcrow');
+ok(
+  ageArchiveRows.length === 1 &&
+    byClass(ageArchiveRows[0], 'dshbt-arcmeta').map(textOf).join(',') === '1д' &&
+    byClass(ageArchiveRows[0], 'dshbt-trail').length === 1 &&
+    byClass(byClass(ageArchiveRows[0], 'dshbt-trail')[0], 'dshbt-iconbtn').length === 1 &&
+    !byClass(ageArchiveRows[0], 'dshbt-arcmeta')[0].props.title,
+  'archive rows use the same bare Russian compact time and keep the restore arrow in the shared right-hand trail',
+);
+const ageParentTrail = byClass(rowByTitle(ageTree, 'Родитель со свежей веткой'), 'dshbt-trail')[0];
+ok(
+  !!ageParentTrail &&
+    ageParentTrail.props.className.split(/\s+/).includes('dshbt-trail-state') &&
+    ageParentTrail.children.length === 0 &&
+    ageParentTrail.props.className.split(/\s+/).includes('dshbt-trail'),
+  'an ordinary row keeps the shared right-hand trail slot even when it has no dot',
 );
 function ageTextByTitle(tree, title) {
   const row = rowByTitle(tree, title);
@@ -1913,19 +1933,19 @@ function ageTextByTitle(tree, title) {
   return badge ? textOf(badge) : '';
 }
 ok(
-  ageTextByTitle(ageTree, 'Шесть минут') === '06m' &&
-    ageTextByTitle(ageTree, 'Сорок три минуты') === '43m' &&
-    ageTextByTitle(ageTree, 'Два часа') === '02h' &&
-    ageTextByTitle(ageTree, 'Двадцать три часа') === '23h',
-  'minute and hour badges show compact zero-padded ages beside titles',
+  ageTextByTitle(ageTree, 'Шесть минут') === '6м' &&
+    ageTextByTitle(ageTree, 'Сорок три минуты') === '43м' &&
+    ageTextByTitle(ageTree, 'Два часа') === '2ч' &&
+    ageTextByTitle(ageTree, 'Двадцать три часа') === '23ч',
+  'minute and hour badges show Russian compact ages without leading zeros',
 );
 ok(
-  ageTextByTitle(ageTree, 'Один день') === '01d' &&
-    ageTextByTitle(ageTree, 'Семь дней') === '07d' &&
-    ageTextByTitle(ageTree, 'Тридцать дней') === '30d' &&
-    ageTextByTitle(ageTree, 'Тридцать два дня') === '32d' &&
-    ageTextByTitle(ageTree, 'Сорок пять дней') === '45d',
-  'day badges show compact ages for recent and old chats',
+  ageTextByTitle(ageTree, 'Один день') === '1д' &&
+    ageTextByTitle(ageTree, 'Семь дней') === '7д' &&
+    ageTextByTitle(ageTree, 'Тридцать дней') === '30д' &&
+    ageTextByTitle(ageTree, 'Тридцать два дня') === '32д' &&
+    ageTextByTitle(ageTree, 'Сорок пять дней') === '45д',
+  'day badges show Russian compact ages for recent and old chats',
 );
 const ageMainRows = byClass(ageTree, 'dshbt-row').filter((row) => !byClass(oldBlock[0], 'dshbt-row').includes(row));
 ok(
@@ -1934,8 +1954,8 @@ ok(
   'no old chat remains in the main workspace list',
 );
 ok(
-  ageTextByTitle(ageTree, 'Родитель со свежей веткой') === '02h' &&
-    ageTextByTitle(ageTree, 'Свежая ветка родителя') === '02h' &&
+  ageTextByTitle(ageTree, 'Родитель со свежей веткой') === '2ч' &&
+    ageTextByTitle(ageTree, 'Свежая ветка родителя') === '2ч' &&
     ageMainRows.some((row) => textOf(row).indexOf('Родитель со свежей веткой') >= 0),
   'a fresh branch keeps its parent chat in the main tree and contributes its activity',
 );
@@ -1943,11 +1963,12 @@ ok(
   debug.loadStore().archived.join(',') === AGE_ARCHIVED,
   'rendering old chats never archives them automatically',
 );
-// The right-hand slot is shared: an expanded parent keeps its compact age,
-// while a collapsed parent shows the branch count at rest and swaps in its
-// age on hover, without moving the slot or duplicating the visible label.
+// The right-hand time column is fixed. After it goes a 16px trail slot: a
+// tiny status dot in the ordinary tree, or the archive/restore arrow.
+// Hovering no longer swaps labels or shows the time as a tooltip.
 const ageParentRow = rowByTitle(ageTree, 'Родитель со свежей веткой');
-const ageParentTitle = byClass(ageParentRow, 'dshbt-age')[0].props.title;
+const ageParentAge = byClass(ageParentRow, 'dshbt-age')[0];
+ok(ageParentAge.props.title === undefined, 'the last-message time no longer shows a hover tooltip');
 const ageParentSlotClasses = ageParentRow.children.map((child) =>
   typeof child.props.className === 'string' ? child.props.className : '',
 );
@@ -1957,7 +1978,7 @@ const ageParentSlot = ageParentSlotClasses.findIndex((name) =>
 ok(
   ageParentSlot >= 0 &&
     ageParentSlotClasses[ageParentSlot].split(/\s+/).includes('dshbt-age') &&
-    byClass(ageParentRow, 'dshbt-age').map(textOf).join(',') === '02h' &&
+    byClass(ageParentRow, 'dshbt-age').map(textOf).join(',') === '2ч' &&
     byClass(ageParentRow, 'dshbt-count').length === 0 &&
     byClass(ageParentRow, 'dshbt-age-hover').length === 0 &&
     byClass(ageParentRow, 'dshbt-branch').length === 0,
@@ -1994,19 +2015,17 @@ ok(
   collapsedAgeParentSlot === ageParentSlot &&
     collapsedAgeParentSlotClasses[collapsedAgeParentSlot].split(/\s+/).includes('dshbt-count') &&
     byClass(collapsedAgeParentRow, 'dshbt-count').map(textOf).join(',') === '1' &&
-    byClass(collapsedAgeParentRow, 'dshbt-age').map(textOf).join(',') === '02h' &&
-    collapsedAgeParentSlotClasses[collapsedAgeParentSlot].split(/\s+/).includes('dshbt-count-rest') &&
-    byClass(collapsedAgeParentRow, 'dshbt-age-hover').length === 1 &&
-    byClass(collapsedAgeParentRow, 'dshbt-age-hover')[0].props.title === ageParentTitle &&
-    byClass(collapsedAgeParentRow, 'dshbt-count')[0].props.className.split(/\s+/).includes('dshbt-age-hover') === false,
-  'collapsed parent keeps its branch count at rest and holds its matching last-message age for hover in the same slot',
+    byClass(collapsedAgeParentRow, 'dshbt-age').length === 0 &&
+    byClass(collapsedAgeParentRow, 'dshbt-age-hover').length === 0 &&
+    byClass(collapsedAgeParentRow, 'dshbt-count-rest').length === 0,
+  'collapsed parent keeps its branch count at rest with no hidden age swap on hover',
 );
 ok(
-  byClass(collapsedAgeParentTree, 'dshbt-count-rest').length === 1 &&
-    byClass(collapsedAgeParentTree, 'dshbt-age-hover').length === 1 &&
-    ageTextByTitle(collapsedAgeParentTree, 'Шесть минут') === '06m' &&
-    ageTextByTitle(collapsedAgeParentTree, 'Один день') === '01d',
-  'only the aged collapsed parent gets the hover swap; other rows keep their single age badge',
+  byClass(collapsedAgeParentTree, 'dshbt-count-rest').length === 0 &&
+    byClass(collapsedAgeParentTree, 'dshbt-age-hover').length === 0 &&
+    ageTextByTitle(collapsedAgeParentTree, 'Шесть минут') === '6м' &&
+    ageTextByTitle(collapsedAgeParentTree, 'Один день') === '1д',
+  'hover no longer swaps labels; other rows keep their single Russian age badge',
 );
 const collapsedRootCount = byClass(collapsedRootFolder, 'dshbt-count')[0];
 ok(
@@ -2033,7 +2052,7 @@ ok(
   !!collapsedAgeParentNoCountsRow &&
     collapsedAgeParentNoCountsSlot === ageParentSlot &&
     byClass(collapsedAgeParentNoCountsRow, 'dshbt-count').length === 0 &&
-    byClass(collapsedAgeParentNoCountsRow, 'dshbt-age').map(textOf).join(',') === '02h' &&
+    byClass(collapsedAgeParentNoCountsRow, 'dshbt-age').map(textOf).join(',') === '2ч' &&
     !byClass(collapsedAgeParentNoCountsTree, 'dshbt-row').some((row) =>
       textOf(row).includes('Свежая ветка родителя'),
     ),

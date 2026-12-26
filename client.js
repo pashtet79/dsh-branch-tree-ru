@@ -162,6 +162,9 @@ window.__ModuleLoader__.load({
         agoMin: '分钟前',
         agoHour: '小时前',
         agoDay: '天前',
+        ageMinShort: '分',
+        ageHourShort: '时',
+        ageDayShort: '天',
         unarchive: '取消归档',
         unarchived: '已取消归档',
         archiveFailed: '归档失败',
@@ -230,6 +233,9 @@ window.__ModuleLoader__.load({
         agoMin: 'm ago',
         agoHour: 'h ago',
         agoDay: 'd ago',
+        ageMinShort: 'm',
+        ageHourShort: 'h',
+        ageDayShort: 'd',
         unarchive: 'Unarchive',
         unarchived: 'Unarchived',
         archiveFailed: 'Archive failed',
@@ -298,6 +304,9 @@ window.__ModuleLoader__.load({
         agoMin: 'мин назад',
         agoHour: 'ч назад',
         agoDay: 'дн назад',
+        ageMinShort: 'м',
+        ageHourShort: 'ч',
+        ageDayShort: 'д',
         unarchive: 'Вернуть из архива',
         unarchived: 'Возвращено из архива',
         archiveFailed: 'Не удалось архивировать',
@@ -666,12 +675,9 @@ window.__ModuleLoader__.load({
       if (!timestamp) return '';
       const current = now == null ? Date.now() : activityTime(now);
       const elapsed = Math.max(0, current - timestamp);
-      const two = function (value) {
-        return value < 10 ? '0' + value : String(value);
-      };
-      if (elapsed < 60 * 60 * 1000) return two(Math.floor(elapsed / (60 * 1000))) + 'm';
-      if (elapsed < DAY_MS) return two(Math.floor(elapsed / (60 * 60 * 1000))) + 'h';
-      return two(Math.floor(elapsed / DAY_MS)) + 'd';
+      if (elapsed < 60 * 60 * 1000) return Math.floor(elapsed / (60 * 1000)) + L('ageMinShort');
+      if (elapsed < DAY_MS) return Math.floor(elapsed / (60 * 60 * 1000)) + L('ageHourShort');
+      return Math.floor(elapsed / DAY_MS) + L('ageDayShort');
     }
     function isOldActivity(at, now) {
       const timestamp = activityTime(at);
@@ -3637,47 +3643,47 @@ window.__ModuleLoader__.load({
                   : null
               ),
           drop === id ? h('span', { className: 'dshbt-dropbadge' }, L('dropNestBadge')) : null,
-          // The right-hand slot holds the age, or — for a collapsed parent —
-          // the branch count. On hover the count gives way to the age in the
-          // same slot; CSS switches the two labels, so only one is visible.
+          // The age (or, for a collapsed parent, the branch count) ends at
+          // one strict right-hand column on every row. After it comes a
+          // fixed-width trail: the activity dot in the ordinary tree, or the
+          // restore arrow in the archive. That keeps every time label ending
+          // on the very same vertical line across all sections.
           showCollapsedBranchCount
-            ? h(
-                'span',
-                { className: 'dshbt-count' + (ageLabel ? ' dshbt-count-rest' : '') },
-                String(kids.length)
-              )
+            ? h('span', { className: 'dshbt-count' }, String(kids.length))
             : ageLabel
-              ? h('span', { className: 'dshbt-age', title: agoText(activityAt) }, ageLabel)
+              ? h('span', { className: 'dshbt-age' }, ageLabel)
               : null,
-          showCollapsedBranchCount && ageLabel
-            ? h('span', { className: 'dshbt-age dshbt-age-hover', title: agoText(activityAt) }, ageLabel)
-            : null,
-          (function () {
-            const running = !!(data.sessions.get(id) || {}).running;
-            const status = running ? 'running' : taskStatuses[id];
-            if (status !== 'running' && status !== 'unread') return null;
-            return h('span', {
-              className: 'dshbt-dot ' + (status === 'running' ? 'dshbt-dot-running' : 'dshbt-dot-unread'),
-              title: L(status === 'running' ? 'taskRunning' : 'taskUnread'),
-              'aria-label': L(status === 'running' ? 'taskRunning' : 'taskUnread'),
-            });
-          })(),
-          oldRoot
-            ? h(
-                'button',
-                {
-                  type: 'button',
-                  className: 'dshbt-iconbtn dshbt-oldarchive',
-                  title: L('archive'),
-                  'aria-label': L('archive'),
-                  onClick: function (e) {
-                    if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
-                    runArchive(id);
+          h(
+            'span',
+            { className: 'dshbt-trail' + (oldRoot ? '' : ' dshbt-trail-state') },
+            (function () {
+              if (oldRoot) return null;
+              const running = !!(data.sessions.get(id) || {}).running;
+              const status = running ? 'running' : taskStatuses[id];
+              if (status !== 'running' && status !== 'unread') return null;
+              return h('span', {
+                className: 'dshbt-dot ' + (status === 'running' ? 'dshbt-dot-running' : 'dshbt-dot-unread'),
+                title: L(status === 'running' ? 'taskRunning' : 'taskUnread'),
+                'aria-label': L(status === 'running' ? 'taskRunning' : 'taskUnread'),
+              });
+            })(),
+            oldRoot
+              ? h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'dshbt-iconbtn dshbt-oldarchive',
+                    title: L('archive'),
+                    'aria-label': L('archive'),
+                    onClick: function (e) {
+                      if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+                      runArchive(id);
+                    },
                   },
-                },
-                I('box', 13)
-              )
-            : null,
+                  I('box', 13)
+                )
+              : null
+          ),
           h(
             'span',
             { className: 'dshbt-actions' },
@@ -3980,19 +3986,23 @@ window.__ModuleLoader__.load({
                     },
                     I('chat', 13),
                     h('span', { className: 'dshbt-title' }, e.title || sessionLabel(e.id)),
-                    h('span', { className: 'dshbt-arcmeta' }, agoText(e.at)),
+                    h('span', { className: 'dshbt-arcmeta' }, compactAge(e.at, ageNow)),
                     h(
-                      'button',
-                      {
-                        type: 'button',
-                        className: 'dshbt-iconbtn',
-                        title: L('unarchive'),
-                        onClick: function (ev) {
-                          if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
-                          runUnarchive(e.id);
+                      'span',
+                      { className: 'dshbt-trail' },
+                      h(
+                        'button',
+                        {
+                          type: 'button',
+                          className: 'dshbt-iconbtn',
+                          title: L('unarchive'),
+                          onClick: function (ev) {
+                            if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
+                            runUnarchive(e.id);
+                          },
                         },
-                      },
-                      I('undo', 12)
+                        I('undo', 12)
+                      )
                     )
                   );
                 })
@@ -4624,14 +4634,12 @@ window.__ModuleLoader__.load({
       '.dshbt-arcrow{display:flex;align-items:center;gap:6px;height:28px;padding:0 6px 0 14px;border-radius:7px;color:' + MUTED + ';font-size:12.5px;cursor:pointer;}',
       '.dshbt-arcrow:hover{background:' + HOVER + ';color:' + COLOR + ';}',
       '.dshbt-arcrow>.dshbt-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}',
-      '.dshbt-arcmeta{flex:none;font-size:10.5px;color:' + MUTED + ';opacity:.75;}',
-      '.dshbt-age{flex:none;font-size:10px;line-height:16px;color:' + MUTED + ';opacity:.58;font-variant-numeric:tabular-nums;white-space:nowrap;letter-spacing:.01em;}',
+      '.dshbt-arcmeta{flex:none;font-size:10px;line-height:16px;color:' + MUTED + ';opacity:.58;font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right;letter-spacing:.01em;}',
+      '.dshbt-age{flex:none;font-size:10px;line-height:16px;color:' + MUTED + ';opacity:.58;font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right;letter-spacing:.01em;}',
+      '.dshbt-trail{display:flex;align-items:center;justify-content:flex-start;gap:2px;flex:none;width:16px;height:16px;}',
+      '.dshbt-trail>.dshbt-iconbtn{width:16px;height:16px;}',
       '.dshbt-row:hover>.dshbt-age{opacity:.8;}',
       '.dshbt-row.dshbt-active>.dshbt-age{color:rgba(255,255,255,.78);opacity:1;}',
-      '.dshbt-age-hover{display:none;}',
-      '.dshbt-row:hover>.dshbt-age-hover{display:inline;}',
-      '.dshbt-row:hover>.dshbt-count-rest{display:none;}',
-      '.dshbt-oldarchive{flex:none;}',
       '.dshbt-old{margin-top:6px;border-top:1px solid ' + BORDER + ';padding-top:4px;}',
       '.dshbt-old>.dshbt-ws-head{color:' + MUTED + ';font-size:12px;}',
       '.dshbt-row{position:relative;display:flex;align-items:center;gap:6px;height:30px;padding-right:6px;border-radius:7px;cursor:grab;-webkit-user-drag:element;color:' + COLOR + ';font-size:13px;}',
@@ -4653,7 +4661,7 @@ window.__ModuleLoader__.load({
       '.dshbt-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}',
       '.dshbt-owned{color:' + BRAND + ';font-size:11px;margin-left:4px;opacity:.9;}',
       '.dshbt-count{margin-left:2px;padding:0 6px;height:16px;line-height:16px;border-radius:8px;background:' + LAYER_2 + ';color:' + MUTED + ';font-size:11px;font-weight:600;}',
-      '.dshbt-dot{width:8px;height:8px;border-radius:50%;flex:none;}',
+      '.dshbt-dot{width:6px;height:6px;border-radius:50%;flex:none;}',
       '.dshbt-dot-running{background:#eab308;animation:dshbt-status-pulse 1.1s ease-in-out infinite;}',
       '.dshbt-dot-unread{background:#22c55e;}',
       '@keyframes dshbt-status-pulse{0%,100%{opacity:1;box-shadow:0 0 0 0 rgba(234,179,8,.3);}50%{opacity:.38;box-shadow:0 0 0 4px rgba(234,179,8,0);}}',
