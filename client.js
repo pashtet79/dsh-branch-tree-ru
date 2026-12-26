@@ -54,7 +54,8 @@ window.__ModuleLoader__.load({
         bindFailed: '建子工作区失败：',
         taskRunning: '任务进行中',
         taskUnread: '任务已完成，尚未查看',
-        branchCounts: '显示分支数',
+        branchCounts: '分支数',
+        branchCountsHint: '在文件夹和“全部对话”菜单中显示嵌套分支的数量',
         untitledSession: '会话 ',
         startSession: '开始',
         digestModel: '模型摘要',
@@ -83,7 +84,8 @@ window.__ModuleLoader__.load({
         bindFailed: 'Could not create the sub-workspace: ',
         taskRunning: 'Task in progress',
         taskUnread: 'Task completed, unread',
-        branchCounts: 'Show branch counts',
+        branchCounts: 'Branch counts',
+        branchCountsHint: 'Show the number of nested branches on folders and in the “All conversations” menu',
         untitledSession: 'Session ',
         startSession: 'Start',
         digestModel: 'model digest',
@@ -112,7 +114,8 @@ window.__ModuleLoader__.load({
         bindFailed: 'Не удалось создать подпапку рабочего пространства: ',
         taskRunning: 'Задача выполняется',
         taskUnread: 'Задача завершена, не просмотрено',
-        branchCounts: 'Показывать число веток',
+        branchCounts: 'Число веток',
+        branchCountsHint: 'Показывать у папок и в меню «Все диалоги» число вложенных веток',
         untitledSession: 'Сессия ',
         startSession: 'Начало',
         digestModel: 'сводка модели',
@@ -4263,7 +4266,6 @@ window.__ModuleLoader__.load({
             h('span', { className: 'dshbt-ws-name' }, L('allChats')),
             I('caret', 12)
           ),
-          h(IconBtn, { name: 'plus', title: L('newSession'), onClick: newSession }),
           h(
             'button',
             {
@@ -4272,7 +4274,7 @@ window.__ModuleLoader__.load({
               role: 'switch',
               'aria-checked': !!showBranchCounts,
               'aria-label': L('branchCounts'),
-              title: L('branchCounts'),
+              title: L('branchCountsHint'),
               onClick: function () {
                 const next = !showBranchCounts;
                 writeJSON(SHOW_BRANCH_COUNTS_KEY, next);
@@ -4364,6 +4366,17 @@ window.__ModuleLoader__.load({
             },
           })
         ),
+        h(
+          'button',
+          {
+            type: 'button',
+            className: 'dshbt-newchat',
+            title: L('newSession'),
+            onClick: newSession,
+          },
+          I('plus', 15),
+          h('span', null, L('newSession'))
+        ),
         note
           ? h(
               'div',
@@ -4404,17 +4417,6 @@ window.__ModuleLoader__.load({
               L('restoreWs') + ' (' + storeHidden.length + ')'
             )
           : null,
-        h(
-          'div',
-          { className: 'dshbt-foot' },
-          h(
-            'button',
-            { type: 'button', className: 'dshbt-foot-btn', onClick: newSession },
-            I('plus', 13),
-            h('span', null, L('newSession')),
-            h('span', { className: 'dshbt-ver' }, VERSION)
-          )
-        ),
       );
     }
 
@@ -4690,11 +4692,12 @@ window.__ModuleLoader__.load({
       '.dshbt-diag-hint{margin-top:3px;font-size:11px;color:' + MUTED + ';line-height:1.4;}',
       '.dshbt-diag-text{margin-top:6px;width:100%;box-sizing:border-box;height:120px;border:1px solid ' + BORDER + ';border-radius:6px;background:' + LAYER_2 + ';color:' + MUTED + ';font-family:ui-monospace,Menlo,monospace;font-size:10.5px;padding:6px;resize:vertical;}',
       '.dshbt-empty{padding:10px;color:' + MUTED + ';font-size:12px;}',
-      '.dshbt-foot{padding:6px 8px 8px;border-top:1px solid ' + BORDER + ';}',
       '.dshbt-foot-btn{display:flex;align-items:center;gap:6px;width:100%;height:30px;padding:0 8px;border:0;border-radius:7px;background:none;color:' + MUTED + ';font:inherit;font-size:12.5px;cursor:pointer;}',
       '.dshbt-foot-btn:hover{background:' + HOVER + ';color:' + COLOR + ';}',
-      '.dshbt-ver{margin-left:auto;font-size:10px;opacity:.45;}',
-      '.dshbt-narrow .dshbt-wsbar,.dshbt-narrow .dshbt-searchrow,.dshbt-narrow .dshbt-foot{display:none;}',
+      '.dshbt-newchat{display:flex;align-items:center;gap:6px;flex:none;box-sizing:border-box;width:calc(100% - 16px);height:32px;margin:0 8px 8px;padding:0 10px;border:1px solid ' + BORDER_2 + ';border-radius:8px;background:transparent;color:' + COLOR + ';font:inherit;font-size:13px;font-weight:600;text-align:left;cursor:pointer;}',
+      '.dshbt-newchat:hover{background:' + HOVER + ';border-color:' + BRAND + ';color:' + BRAND + ';}',
+      '.dshbt-newchat:focus-visible{outline:2px solid ' + BRAND + ';outline-offset:-2px;}',
+      '.dshbt-narrow .dshbt-wsbar,.dshbt-narrow .dshbt-searchrow,.dshbt-narrow .dshbt-newchat{display:none;}',
       '.dshbt-panel{display:flex;flex-direction:column;height:100%;min-height:0;background:' + LAYER_1 + ';color:' + COLOR + ';}',
       '.dshbt-panel-head{padding:18px 20px 12px;border-bottom:1px solid ' + BORDER + ';}',
       '.dshbt-panel-title{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:650;color:' + COLOR + ';}',

@@ -489,6 +489,9 @@ ok(!cssCapture.includes('box-shadow:inset 2px 0 0 #000'), 'active row has no opa
 ok(cssCapture.includes('.dshbt-row.dshbt-active>.dshbt-title{color:#fff;font-weight:700'), 'active title is bold white text');
 ok(!cssCapture.includes('dshbt-bubble'), 'tree CSS has no non-active conversation bubble styling');
 ok(cssCapture.includes('.dshbt-wsw') && cssCapture.includes("font-size:13px;font-weight:600"), 'workspace selector uses the shared 13px tree font size');
+ok(cssCapture.includes('.dshbt-newchat{display:flex;align-items:center;gap:6px;flex:none;box-sizing:border-box;width:calc(100% - 16px);height:32px;margin:0 8px 8px;'), 'new-chat button is a full-width, top-aligned action');
+ok(cssCapture.includes('.dshbt-narrow .dshbt-wsbar,.dshbt-narrow .dshbt-searchrow,.dshbt-narrow .dshbt-newchat{display:none;}'), 'rail mode still hides the tree chrome, including the new-chat button');
+ok(!cssCapture.includes('.dshbt-foot{') && !cssCapture.includes('.dshbt-ver{'), 'old footer and version badge styles are gone');
 ok(cssCapture.includes('.dshbt-menu-item.dshbt-cascade-trigger{display:flex'), 'cascade labels and chevrons stay on one row');
 ok(cssCapture.includes('.dshbt-sb{position:relative;display:flex;') && !cssCapture.includes('z-index:2147483647') && !cssCapture.includes('overflow:visible;'), 'sidebar avoids forced overflow and runaway stacking hacks');
 ok(cssCapture.includes('.dshbt-row-menu{position:fixed;top:auto;right:auto;bottom:auto;z-index:1;'), 'row menus stay above list content but below host overlays');
@@ -584,6 +587,31 @@ const workspaceHeads = byClass(browser, 'dshbt-ws-head');
 ok(byClass(workspaceHeads[0], 'dshbt-glyph').length === 1, 'workspace header shows a folder glyph');
 ok(byClass(workspaceHeads[0], 'dshbt-count').length === 0, 'top-level workspace heading hides session/branch counts');
 
+// Layout: the create-chat action lives at the top, above the workspace list.
+const treeBody = byClass(browser, 'dshbt-treebody')[0];
+const bodyClasses = treeBody.children
+  .map((child) => child.props.className)
+  .filter((cls) => typeof cls === 'string');
+const newChatButtons = byClass(browser, 'dshbt-newchat');
+ok(newChatButtons.length === 1, 'the sidebar renders exactly one new-chat button');
+ok(
+  bodyClasses.indexOf('dshbt-newchat') > bodyClasses.indexOf('dshbt-searchrow') &&
+    bodyClasses.indexOf('dshbt-newchat') < bodyClasses.indexOf('dshbt-rows'),
+  'new-chat button sits above the workspace list, right after search',
+);
+ok(
+  flat(treeBody).indexOf(newChatButtons[0]) < flat(treeBody).indexOf(byClass(treeBody, 'dshbt-ws-head')[0]),
+  'new-chat button comes before the first workspace heading',
+);
+ok(textOf(newChatButtons[0]) === '新会话' && typeof newChatButtons[0].props.onClick === 'function', 'new-chat button keeps the localized label and the newSession handler');
+ok(byClass(browser, 'dshbt-foot').length === 0, 'the old bottom footer is removed');
+ok(byClass(browser, 'dshbt-ver').length === 0 && textOf(browser).indexOf('v52') < 0, 'internal build tag v52 is no longer shown in the sidebar');
+const wsbar = byClass(browser, 'dshbt-wsbar')[0];
+ok(
+  !!wsbar && flat(wsbar).filter((n) => n.type === 'button').length === 2,
+  'the workspace bar has only the selector and the counts switch — no duplicate plus',
+);
+
 const folderRows = byClass(browser, 'dshbt-folder');
 ok(folderRows.length === 1, 'level-two conversations with branches render as folder rows');
 ok(textOf(folderRows[0]).indexOf('制图小助手') >= 0, 'folder row shows the master title');
@@ -612,6 +640,8 @@ ok(
 );
 const countSwitch = byClass(browser, 'dshbt-count-switch')[0];
 ok(!!countSwitch && countSwitch.props['aria-checked'] === true, 'branch count switch starts enabled');
+ok(textOf(countSwitch) === '分支数' && countSwitch.props['aria-label'] === '分支数', 'count switch has a short, explicit label');
+ok(countSwitch.props.title.indexOf('文件夹') >= 0, 'count switch tooltip explains where the counts appear');
 countSwitch.props.onClick({ stopPropagation() {} });
 const countsHidden = render(Browser({ wide: true, useWorkspaces: hookOf(snapshot) }));
 ok(byClass(countsHidden, 'dshbt-folder').every((row) => byClass(row, 'dshbt-count').length === 0), 'branch count switch hides branch counts after rerender');

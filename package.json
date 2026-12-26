@@ -1,6 +1,6 @@
 {
   "name": "dsh-branch-tree-ru",
-  "version": "1.3.1-ru.8",
+  "version": "1.3.1-ru.9",
   "description": "Русский форк dsh-branch-tree 1.3.1 (Yige Bao): дерево сессий и веток в левой панели DeepSeek Harness, с русским интерфейсом, компактными отступами и исправлением призраков удалённых чатов.",
   "type": "module",
   "license": "MIT",
