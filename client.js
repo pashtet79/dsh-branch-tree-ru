@@ -55,7 +55,7 @@ window.__ModuleLoader__.load({
         taskRunning: '任务进行中',
         taskUnread: '任务已完成，尚未查看',
         branchCounts: '分支数',
-        branchCountsHint: '在已折叠的文件夹和“全部对话”菜单的折叠项旁，用嵌套分支数代替最后消息时间；已展开的项不显示',
+        branchCountsHint: '已折叠的文件夹和带分支聊天显示嵌套分支数；悬浮在行上时改回显示最后消息时间。“全部对话”菜单里的折叠项也显示分支数',
         untitledSession: '会话 ',
         startSession: '开始',
         digestModel: '模型摘要',
@@ -85,7 +85,7 @@ window.__ModuleLoader__.load({
         taskRunning: 'Task in progress',
         taskUnread: 'Task completed, unread',
         branchCounts: 'Branch counts',
-        branchCountsHint: 'On collapsed folders and collapsed items in the “All conversations” menu, show the number of nested branches instead of the last message time; expanded items hide it',
+        branchCountsHint: 'Collapsed chats with branches show the nested branch count; hover a row to see the last message time instead. In the “All conversations” menu, collapsed items also show the count',
         untitledSession: 'Session ',
         startSession: 'Start',
         digestModel: 'model digest',
@@ -115,7 +115,7 @@ window.__ModuleLoader__.load({
         taskRunning: 'Задача выполняется',
         taskUnread: 'Задача завершена, не просмотрено',
         branchCounts: 'Число веток',
-        branchCountsHint: 'У свёрнутых чатов с ветками показывать число вложенных веток вместо времени последнего сообщения; у раскрытых число скрыто (в дереве и меню «Все диалоги»)',
+        branchCountsHint: 'У свёрнутых чатов с ветками показывать число вложенных веток вместо времени последнего сообщения; при наведении на строку вместо числа снова показывается время. В меню «Все диалоги» число также видно у свёрнутых пунктов',
         untitledSession: 'Сессия ',
         startSession: 'Начало',
         digestModel: 'сводка модели',
@@ -3638,13 +3638,20 @@ window.__ModuleLoader__.load({
               ),
           drop === id ? h('span', { className: 'dshbt-dropbadge' }, L('dropNestBadge')) : null,
           // The right-hand slot holds the age, or — for a collapsed parent —
-          // the branch count instead. Never both: the age must stay in place
-          // on every other row, and expanding the parent brings it back.
+          // the branch count. On hover the count gives way to the age in the
+          // same slot; CSS switches the two labels, so only one is visible.
           showCollapsedBranchCount
-            ? h('span', { className: 'dshbt-count' }, String(kids.length))
+            ? h(
+                'span',
+                { className: 'dshbt-count' + (ageLabel ? ' dshbt-count-rest' : '') },
+                String(kids.length)
+              )
             : ageLabel
               ? h('span', { className: 'dshbt-age', title: agoText(activityAt) }, ageLabel)
               : null,
+          showCollapsedBranchCount && ageLabel
+            ? h('span', { className: 'dshbt-age dshbt-age-hover', title: agoText(activityAt) }, ageLabel)
+            : null,
           (function () {
             const running = !!(data.sessions.get(id) || {}).running;
             const status = running ? 'running' : taskStatuses[id];
@@ -4621,6 +4628,9 @@ window.__ModuleLoader__.load({
       '.dshbt-age{flex:none;font-size:10px;line-height:16px;color:' + MUTED + ';opacity:.58;font-variant-numeric:tabular-nums;white-space:nowrap;letter-spacing:.01em;}',
       '.dshbt-row:hover>.dshbt-age{opacity:.8;}',
       '.dshbt-row.dshbt-active>.dshbt-age{color:rgba(255,255,255,.78);opacity:1;}',
+      '.dshbt-age-hover{display:none;}',
+      '.dshbt-row:hover>.dshbt-age-hover{display:inline;}',
+      '.dshbt-row:hover>.dshbt-count-rest{display:none;}',
       '.dshbt-oldarchive{flex:none;}',
       '.dshbt-old{margin-top:6px;border-top:1px solid ' + BORDER + ';padding-top:4px;}',
       '.dshbt-old>.dshbt-ws-head{color:' + MUTED + ';font-size:12px;}',

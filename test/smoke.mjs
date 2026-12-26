@@ -1796,6 +1796,12 @@ ok(
   'the age badge is small, muted and tabular',
 );
 ok(
+  cssCapture.includes('.dshbt-age-hover{display:none;}') &&
+    cssCapture.includes('.dshbt-row:hover>.dshbt-age-hover{display:inline;}') &&
+    cssCapture.includes('.dshbt-row:hover>.dshbt-count-rest{display:none;}'),
+  'hover CSS swaps the rest-state branch count for the prepared age in place',
+);
+ok(
   cssCapture.includes('.dshbt-old{') && cssCapture.includes('.dshbt-old>.dshbt-ws-head'),
   'the old-chats section has its own muted heading and separator',
 );
@@ -1938,8 +1944,10 @@ ok(
   'rendering old chats never archives them automatically',
 );
 // The right-hand slot is shared: an expanded parent keeps its compact age,
-// while a collapsed parent replaces that age with the branch count in place.
+// while a collapsed parent shows the branch count at rest and swaps in its
+// age on hover, without moving the slot or duplicating the visible label.
 const ageParentRow = rowByTitle(ageTree, 'Родитель со свежей веткой');
+const ageParentTitle = byClass(ageParentRow, 'dshbt-age')[0].props.title;
 const ageParentSlotClasses = ageParentRow.children.map((child) =>
   typeof child.props.className === 'string' ? child.props.className : '',
 );
@@ -1951,6 +1959,7 @@ ok(
     ageParentSlotClasses[ageParentSlot].split(/\s+/).includes('dshbt-age') &&
     byClass(ageParentRow, 'dshbt-age').map(textOf).join(',') === '02h' &&
     byClass(ageParentRow, 'dshbt-count').length === 0 &&
+    byClass(ageParentRow, 'dshbt-age-hover').length === 0 &&
     byClass(ageParentRow, 'dshbt-branch').length === 0,
   'expanded parent keeps its last-message time in the right-hand slot, without a count',
 );
@@ -1985,14 +1994,27 @@ ok(
   collapsedAgeParentSlot === ageParentSlot &&
     collapsedAgeParentSlotClasses[collapsedAgeParentSlot].split(/\s+/).includes('dshbt-count') &&
     byClass(collapsedAgeParentRow, 'dshbt-count').map(textOf).join(',') === '1' &&
-    byClass(collapsedAgeParentRow, 'dshbt-age').length === 0,
-  'collapsed parent replaces its last-message time with the branch count in the same right-hand slot',
+    byClass(collapsedAgeParentRow, 'dshbt-age').map(textOf).join(',') === '02h' &&
+    collapsedAgeParentSlotClasses[collapsedAgeParentSlot].split(/\s+/).includes('dshbt-count-rest') &&
+    byClass(collapsedAgeParentRow, 'dshbt-age-hover').length === 1 &&
+    byClass(collapsedAgeParentRow, 'dshbt-age-hover')[0].props.title === ageParentTitle &&
+    byClass(collapsedAgeParentRow, 'dshbt-count')[0].props.className.split(/\s+/).includes('dshbt-age-hover') === false,
+  'collapsed parent keeps its branch count at rest and holds its matching last-message age for hover in the same slot',
 );
 ok(
-  textOf(collapsedAgeParentRow).indexOf('02h') < 0 &&
+  byClass(collapsedAgeParentTree, 'dshbt-count-rest').length === 1 &&
+    byClass(collapsedAgeParentTree, 'dshbt-age-hover').length === 1 &&
     ageTextByTitle(collapsedAgeParentTree, 'Шесть минут') === '06m' &&
     ageTextByTitle(collapsedAgeParentTree, 'Один день') === '01d',
-  'other rows keep their ages and the collapsed parent does not also show its own age',
+  'only the aged collapsed parent gets the hover swap; other rows keep their single age badge',
+);
+const collapsedRootCount = byClass(collapsedRootFolder, 'dshbt-count')[0];
+ok(
+  !!collapsedRootCount &&
+    !collapsedRootCount.props.className.split(/\s+/).includes('dshbt-count-rest') &&
+    byClass(collapsedRootFolder, 'dshbt-age-hover').length === 0 &&
+    byClass(collapsedRootFolder, 'dshbt-age').length === 0,
+  'a collapsed parent without a known last-message age keeps its count even while hovered',
 );
 const ageCountSwitch = byClass(ageTree, 'dshbt-count-switch')[0];
 ageCountSwitch.props.onClick({ stopPropagation() {} });
