@@ -1800,9 +1800,16 @@ ok(
   !cssCapture.includes('.dshbt-age-hover') &&
     !cssCapture.includes('.dshbt-count-rest') &&
     cssCapture.includes('.dshbt-trail{') &&
+    cssCapture.includes('justify-content:flex-end;gap:2px;flex:none;width:16px;height:16px;margin-left:-6px;') &&
     cssCapture.includes('.dshbt-trail>.dshbt-iconbtn{width:16px;height:16px;}') &&
-    cssCapture.includes('.dshbt-dot{width:6px;height:6px;border-radius:50%;flex:none;}'),
-  'the time column is fixed at rest and a smaller status dot shares the right-hand trail slot with the restore arrow',
+    cssCapture.includes('.dshbt-dot{width:6px;height:6px;border-radius:50%;flex:none;}') &&
+    cssCapture.includes('.dshbt-row:hover>.dshbt-age{display:none;}') &&
+    cssCapture.includes('.dshbt-row:hover>.dshbt-count{display:none;}') &&
+    cssCapture.includes('.dshbt-row:hover>.dshbt-trail-state{display:none;}') &&
+    cssCapture.includes('.dshbt-row:hover .dshbt-actions{display:flex;margin-right:10px;}') &&
+    cssCapture.includes('.dshbt-ws-head>.dshbt-iconbtn{margin-right:9px;}') &&
+    cssCapture.includes('.dshbt-row>.dshbt-count{margin-right:-3px;}'),
+  'at rest the time column hugs the trail slot (dot or restore arrow), hover hides the age, branch count and activity dot, and hover actions end on the time column',
 );
 ok(
   cssCapture.includes('.dshbt-old{') && cssCapture.includes('.dshbt-old>.dshbt-ws-head'),
