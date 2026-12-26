@@ -7,7 +7,7 @@
 [![npm](https://img.shields.io/npm/v/dsh-branch-tree-ru?label=npm)](https://www.npmjs.com/package/dsh-branch-tree-ru)
 ![license](https://img.shields.io/badge/license-MIT-green)
 
-`v1.3.1-ru.20` · MIT · плагин DeepSeek Harness (web-клиент) · без сборки
+`v1.3.1-ru.21` · MIT · плагин DeepSeek Harness (web-клиент) · без сборки
 
 ## Что это
 

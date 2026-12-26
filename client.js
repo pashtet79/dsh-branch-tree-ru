@@ -4627,6 +4627,7 @@ window.__ModuleLoader__.load({
       '.dshbt-ws-head{position:relative;display:flex;align-items:center;gap:4px;padding:6px 8px 2px;color:' + MUTED + ';font-size:13px;font-weight:700;}',
       '.dshbt-ws-title{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}',
       '.dshbt-ws-head>.dshbt-iconbtn{margin-right:9px;}',
+      '.dshbt-ws-head>.dshbt-count{margin-right:8px;}',
       '.dshbt-ws-caret{width:14px;height:14px;flex:none;display:flex;align-items:center;justify-content:center;border:0;background:none;padding:0;color:' + MUTED + ';cursor:pointer;transition:transform .12s ease;}',
       '.dshbt-ws-caret.open{transform:rotate(90deg);}',
       '.dshbt-ws-caret:hover{color:' + COLOR + ';}',

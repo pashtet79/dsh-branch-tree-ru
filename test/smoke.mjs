@@ -1808,6 +1808,7 @@ ok(
     cssCapture.includes('.dshbt-row:hover>.dshbt-trail-state{display:none;}') &&
     cssCapture.includes('.dshbt-row:hover .dshbt-actions{display:flex;margin-right:10px;}') &&
     cssCapture.includes('.dshbt-ws-head>.dshbt-iconbtn{margin-right:9px;}') &&
+    cssCapture.includes('.dshbt-ws-head>.dshbt-count{margin-right:8px;}') &&
     cssCapture.includes('.dshbt-row>.dshbt-count{margin-right:-3px;}'),
   'at rest the time column hugs the trail slot (dot or restore arrow), hover hides the age, branch count and activity dot, and hover actions end on the time column',
 );

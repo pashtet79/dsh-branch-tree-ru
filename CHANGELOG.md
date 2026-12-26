@@ -2,6 +2,11 @@
 
 All notable changes to `dsh-branch-tree`. Format loosely follows [Keep a Changelog](https://keepachangelog.com/); versions follow semver.
 
+## [1.3.1-ru.21] — 2026-12-26
+
+### Fixed
+- Счётчики в заголовках разделов «В архиве» и «Старые» сдвинуты левее и выровнены по столбцу времени, как число веток и многоточия.
+
 ## [1.3.1-ru.20] — 2026-12-26
 
 ### Fixed
