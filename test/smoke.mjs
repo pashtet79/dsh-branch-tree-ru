@@ -686,14 +686,16 @@ ok(
     masterNode.children[0].children.some((child) => child.name === '头骨图'),
   'the forest nests branch inside branch and preserves sibling branches'
 );
+const activityNow = Date.now();
+const activityAgo = (minutes) => new Date(activityNow - minutes * 60 * 1000).toISOString();
 const activitySnapshot = Object.assign({}, snapshot, {
   sessions: Object.assign({}, snapshot.sessions, {
-    [MASTER]: Object.assign({}, snapshot.sessions[MASTER], { updatedAt: '2026-10-01T00:00:00Z' }),
-    [OTHER]: Object.assign({}, snapshot.sessions[OTHER], { updatedAt: '2026-10-27T00:00:00Z' }),
-    [top.branchId]: { sessionId: top.branchId, title: '熊的演化', updatedAt: '2026-10-02T00:00:00Z' },
-    [nested.branchId]: { sessionId: nested.branchId, title: '头骨图', updatedAt: '2026-10-05T00:00:00Z' },
-    [siblingTopId]: { sessionId: siblingTopId, title: '岩层脉络', updatedAt: '2026-10-25T00:00:00Z' },
-    [siblingDeepId]: { sessionId: siblingDeepId, title: '骨骼', updatedAt: '2026-10-29T00:00:00Z' },
+    [MASTER]: Object.assign({}, snapshot.sessions[MASTER], { updatedAt: activityAgo(6 * 24 * 60) }),
+    [OTHER]: Object.assign({}, snapshot.sessions[OTHER], { updatedAt: activityAgo(12 * 60) }),
+    [top.branchId]: { sessionId: top.branchId, title: '熊的演化', updatedAt: activityAgo(5 * 24 * 60) },
+    [nested.branchId]: { sessionId: nested.branchId, title: '头骨图', updatedAt: activityAgo(2 * 24 * 60) },
+    [siblingTopId]: { sessionId: siblingTopId, title: '岩层脉络', updatedAt: activityAgo(10 * 60) },
+    [siblingDeepId]: { sessionId: siblingDeepId, title: '骨骼', updatedAt: activityAgo(60) },
   }),
 });
 const activityTree = render(Browser({ wide: true, useWorkspaces: hookOf(activitySnapshot) }));
@@ -993,12 +995,14 @@ const ORDER_OLD = 'session-aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
 const ORDER_NEW = 'session-bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
 const ORDER_MID = 'session-cccccccc-cccc-cccc-cccc-cccccccccccc';
 const orderIds = [ORDER_OLD, ORDER_NEW, ORDER_MID];
+const orderNow = Date.now();
+const orderAgo = (minutes) => new Date(orderNow - minutes * 60 * 1000).toISOString();
 const orderSnap = {
   workspaces: [{ workspaceId: 'ws-order', path: '/order', title: 'Order', sessionIds: orderIds }],
   sessions: {
-    [ORDER_OLD]: { id: ORDER_OLD, title: 'Older', updatedAt: '2026-10-01T00:00:00Z' },
-    [ORDER_NEW]: { id: ORDER_NEW, title: 'Newest', updatedAt: '2026-10-28T00:00:00Z' },
-    [ORDER_MID]: { id: ORDER_MID, title: 'Middle', updatedAt: '2026-10-15T00:00:00Z' },
+    [ORDER_OLD]: { id: ORDER_OLD, title: 'Older', updatedAt: orderAgo(3 * 60) },
+    [ORDER_NEW]: { id: ORDER_NEW, title: 'Newest', updatedAt: orderAgo(1) },
+    [ORDER_MID]: { id: ORDER_MID, title: 'Middle', updatedAt: orderAgo(60) },
   },
 };
 const orderTree = render(Browser({ wide: true, useWorkspaces: hookOf(orderSnap), useSessions: hookOf(orderSnap) }));
@@ -1584,6 +1588,239 @@ ok(
   JSON.stringify(debug.loadStore().orders['ws:w-start']) === JSON.stringify([START, MASTER, OTHER]),
   'the pin is applied before storing the manual order'
 );
+debug.resetStore();
+
+// -------------------------------------- compact age + manual "Старые" area
+// The formatter is pure, so every unit boundary is checked with an explicit
+// clock instead of depending on when the smoke test happens to run.
+const AGE_MIN = 60 * 1000;
+const AGE_HOUR = 60 * AGE_MIN;
+const AGE_DAY = 24 * AGE_HOUR;
+const AGE_NOW = Date.UTC(2026, 11, 26, 12, 0, 0);
+const compactCases = [
+  [0, '00m', 'zero'],
+  [59 * 1000, '00m', 'under a minute'],
+  [AGE_MIN, '01m', 'one minute'],
+  [6 * AGE_MIN, '06m', 'six minutes'],
+  [43 * AGE_MIN, '43m', '43 minutes'],
+  [59 * AGE_MIN + 59 * 1000, '59m', 'last minute band'],
+  [AGE_HOUR, '01h', 'one hour'],
+  [2 * AGE_HOUR + 7 * AGE_MIN, '02h', 'two hours'],
+  [12 * AGE_HOUR, '12h', '12 hours'],
+  [23 * AGE_HOUR + 59 * AGE_MIN, '23h', 'last hour band'],
+  [AGE_DAY, '01d', 'one day'],
+  [7 * AGE_DAY + 6 * AGE_HOUR, '07d', 'seven days'],
+  [31 * AGE_DAY, '31d', '31 days'],
+  [45 * AGE_DAY, '45d', '45 days'],
+  [120 * AGE_DAY, '120d', '120 days'],
+];
+compactCases.forEach(function (entry) {
+  ok(
+    debug.compactAge(AGE_NOW - entry[0], AGE_NOW) === entry[1],
+    'compact age ' + entry[2] + ' renders ' + entry[1],
+  );
+});
+ok(debug.compactAge(0, AGE_NOW) === '' && debug.compactAge(null, AGE_NOW) === '', 'compact age is empty without an activity timestamp');
+ok(debug.compactAge(AGE_NOW + 5 * AGE_MIN, AGE_NOW) === '00m', 'a future timestamp clamps to 00m');
+ok(debug.OLD_AFTER_MS === 31 * AGE_DAY, 'the old-chat threshold is 31 days');
+ok(
+  !debug.isOldActivity(AGE_NOW - 30 * AGE_DAY, AGE_NOW) &&
+    !debug.isOldActivity(AGE_NOW - 31 * AGE_DAY, AGE_NOW) &&
+    debug.isOldActivity(AGE_NOW - 31 * AGE_DAY - 1, AGE_NOW),
+  'a chat moves to Старые only after the 31-day boundary',
+);
+ok(!debug.isOldActivity(0, AGE_NOW), 'a chat without activity is not treated as old');
+ok(
+  debug.sessionActivityTime({
+    updatedAt: new Date(AGE_NOW - 3 * AGE_HOUR).toISOString(),
+    updated: new Date(AGE_NOW - AGE_HOUR).toISOString(),
+    lastActivityAt: new Date(AGE_NOW - 2 * AGE_HOUR).toISOString(),
+  }) === AGE_NOW - AGE_HOUR,
+  'session activity takes the newest of updatedAt, updated and lastActivityAt',
+);
+ok(
+  cssCapture.includes('.dshbt-age{') &&
+    cssCapture.includes('font-size:10px') &&
+    cssCapture.includes('opacity:.58;font-variant-numeric:tabular-nums'),
+  'the age badge is small, muted and tabular',
+);
+ok(
+  cssCapture.includes('.dshbt-old{') && cssCapture.includes('.dshbt-old>.dshbt-ws-head'),
+  'the old-chats section has its own muted heading and separator',
+);
+
+debug.resetStore();
+window.localStorage.removeItem('dsh.branch-tree.collapsed.v1');
+const AGE_SIX = 'session-age-06m';
+const AGE_FORTY_THREE = 'session-age-43m';
+const AGE_TWO_H = 'session-age-02h';
+const AGE_TWENTY_THREE_H = 'session-age-23h';
+const AGE_ONE_D = 'session-age-01d';
+const AGE_SEVEN_D = 'session-age-07d';
+const AGE_THIRTY_D = 'session-age-30d';
+const AGE_THIRTY_TWO_D = 'session-age-32d';
+const AGE_FORTY_FIVE_D = 'session-age-45d';
+const AGE_PARENT = 'session-age-parent';
+const AGE_FRESH_CHILD = 'session-age-fresh-child';
+const AGE_OLD_CHILD = 'session-age-old-child';
+const AGE_ARCHIVED = 'session-age-archived';
+const ageBase = Date.now();
+const ageAt = (elapsed) => new Date(ageBase - elapsed).toISOString();
+const ageSnapshot = {
+  workspaces: [
+    {
+      workspaceId: 'ws-age-a',
+      path: '/age-a',
+      title: 'Возраст A',
+      sessionIds: [AGE_SIX, AGE_FORTY_THREE, AGE_TWO_H, AGE_TWENTY_THREE_H],
+    },
+    {
+      workspaceId: 'ws-age-b',
+      path: '/age-b',
+      title: 'Возраст B',
+      sessionIds: [AGE_ONE_D, AGE_SEVEN_D, AGE_THIRTY_D, AGE_THIRTY_TWO_D, AGE_PARENT],
+    },
+    {
+      workspaceId: 'ws-age-c',
+      path: '/age-c',
+      title: 'Возраст C',
+      sessionIds: [AGE_FORTY_FIVE_D],
+    },
+  ],
+  sessions: {
+    [AGE_SIX]: { sessionId: AGE_SIX, title: 'Шесть минут', updatedAt: ageAt(6 * AGE_MIN + 30 * 1000) },
+    [AGE_FORTY_THREE]: { sessionId: AGE_FORTY_THREE, title: 'Сорок три минуты', updatedAt: ageAt(43 * AGE_MIN + 30 * 1000) },
+    [AGE_TWO_H]: { sessionId: AGE_TWO_H, title: 'Два часа', updatedAt: ageAt(2 * AGE_HOUR + 5 * AGE_MIN) },
+    [AGE_TWENTY_THREE_H]: { sessionId: AGE_TWENTY_THREE_H, title: 'Двадцать три часа', updatedAt: ageAt(23 * AGE_HOUR + 5 * AGE_MIN) },
+    [AGE_ONE_D]: { sessionId: AGE_ONE_D, title: 'Один день', updatedAt: ageAt(AGE_DAY + 2 * AGE_HOUR) },
+    [AGE_SEVEN_D]: { sessionId: AGE_SEVEN_D, title: 'Семь дней', updatedAt: ageAt(7 * AGE_DAY + 2 * AGE_HOUR) },
+    [AGE_THIRTY_D]: { sessionId: AGE_THIRTY_D, title: 'Тридцать дней', updatedAt: ageAt(30 * AGE_DAY + 2 * AGE_HOUR) },
+    [AGE_THIRTY_TWO_D]: { sessionId: AGE_THIRTY_TWO_D, title: 'Тридцать два дня', updatedAt: ageAt(32 * AGE_DAY + 2 * AGE_HOUR) },
+    [AGE_FORTY_FIVE_D]: { sessionId: AGE_FORTY_FIVE_D, title: 'Сорок пять дней', updatedAt: ageAt(45 * AGE_DAY + 2 * AGE_HOUR) },
+    [AGE_PARENT]: { sessionId: AGE_PARENT, title: 'Родитель со свежей веткой', updatedAt: ageAt(50 * AGE_DAY) },
+    [AGE_FRESH_CHILD]: { sessionId: AGE_FRESH_CHILD, title: 'Свежая ветка родителя', updatedAt: ageAt(2 * AGE_HOUR + 5 * AGE_MIN) },
+    [AGE_OLD_CHILD]: { sessionId: AGE_OLD_CHILD, title: 'Старая ветка тридцати двух', updatedAt: ageAt(35 * AGE_DAY + 2 * AGE_HOUR) },
+  },
+};
+debug.patchStore({
+  masters: [
+    { id: AGE_PARENT, title: 'Родитель со свежей веткой' },
+    { id: AGE_THIRTY_TWO_D, title: 'Тридцать два дня' },
+  ],
+  branches: [
+    { branchId: AGE_FRESH_CHILD, name: 'Свежая ветка родителя', parentId: AGE_PARENT, masterId: AGE_PARENT },
+    { branchId: AGE_OLD_CHILD, name: 'Старая ветка тридцати двух', parentId: AGE_THIRTY_TWO_D, masterId: AGE_THIRTY_TWO_D },
+  ],
+  archived: [AGE_ARCHIVED],
+  archiveBox: {
+    [AGE_ARCHIVED]: { id: AGE_ARCHIVED, title: 'Архивный чат', dir: '/age', at: ageBase - AGE_DAY },
+  },
+});
+document.documentElement.lang = 'ru';
+const ageHook = hookOf(ageSnapshot);
+const ageTree = render(Browser({ wide: true, useWorkspaces: ageHook, useSessions: ageHook }));
+const ageRows = byClass(ageTree, 'dshbt-row');
+const oldBlock = byClass(ageTree, 'dshbt-old');
+const oldRows = byClass(oldBlock[0], 'dshbt-oldrow');
+ok(oldBlock.length === 1, 'old chats get their own section inside the tree');
+ok(
+  byClass(oldBlock[0], 'dshbt-ws-title').map(textOf)[0] === 'Старые' &&
+    byClass(oldBlock[0], 'dshbt-count').map(textOf)[0] === '2',
+  'the old section is titled Старые and counts old root chats',
+);
+ok(
+  byClass(oldBlock[0], 'dshbt-row').length === 3 && oldRows.length === 2,
+  'old roots move with their branches into the old section',
+);
+ok(
+  oldRows.every((row) => /Тридцать два дня|Сорок пять дней/.test(textOf(row))) &&
+    byClass(oldRows[0], 'dshbt-oldarchive').length === 1 &&
+    byClass(oldRows[1], 'dshbt-oldarchive').length === 1,
+  'each old root has a manual archive control and nothing newer is moved with it',
+);
+const ageViewport = byClass(ageTree, 'dshbt-rows')[0];
+const ageChildClasses = ageViewport.children.map((child) => String(child.props.className));
+const oldIndexInViewport = ageChildClasses.findIndex((name) => name.indexOf('dshbt-old') >= 0);
+const archiveIndexInViewport = ageChildClasses.findIndex((name) => name.indexOf('dshbt-arc') >= 0);
+ok(
+  oldIndexInViewport >= 0 && archiveIndexInViewport === oldIndexInViewport + 1,
+  'the old section sits directly above the archive section',
+);
+ok(
+  ageRows.every((row) => !byClass(row, 'dshbt-age')[0] || /^\d{2,}[mhd]$/.test(textOf(byClass(row, 'dshbt-age')[0]))),
+  'every aged row uses the compact NNm/NNh/NNd badge',
+);
+function ageTextByTitle(tree, title) {
+  const row = rowByTitle(tree, title);
+  const badge = row ? byClass(row, 'dshbt-age')[0] : null;
+  return badge ? textOf(badge) : '';
+}
+ok(
+  ageTextByTitle(ageTree, 'Шесть минут') === '06m' &&
+    ageTextByTitle(ageTree, 'Сорок три минуты') === '43m' &&
+    ageTextByTitle(ageTree, 'Два часа') === '02h' &&
+    ageTextByTitle(ageTree, 'Двадцать три часа') === '23h',
+  'minute and hour badges show compact zero-padded ages beside titles',
+);
+ok(
+  ageTextByTitle(ageTree, 'Один день') === '01d' &&
+    ageTextByTitle(ageTree, 'Семь дней') === '07d' &&
+    ageTextByTitle(ageTree, 'Тридцать дней') === '30d' &&
+    ageTextByTitle(ageTree, 'Тридцать два дня') === '32d' &&
+    ageTextByTitle(ageTree, 'Сорок пять дней') === '45d',
+  'day badges show compact ages for recent and old chats',
+);
+const ageMainRows = byClass(ageTree, 'dshbt-row').filter((row) => !byClass(oldBlock[0], 'dshbt-row').includes(row));
+ok(
+  ageMainRows.length === 9 &&
+    !ageMainRows.some((row) => /Тридцать два дня|Сорок пять дней|Старая ветка тридцати двух/.test(textOf(row))),
+  'no old chat remains in the main workspace list',
+);
+ok(
+  ageTextByTitle(ageTree, 'Родитель со свежей веткой') === '02h' &&
+    ageTextByTitle(ageTree, 'Свежая ветка родителя') === '02h' &&
+    ageMainRows.some((row) => textOf(row).indexOf('Родитель со свежей веткой') >= 0),
+  'a fresh branch keeps its parent chat in the main tree and contributes its activity',
+);
+ok(
+  debug.loadStore().archived.join(',') === AGE_ARCHIVED,
+  'rendering old chats never archives them automatically',
+);
+const oldCaret = byClass(oldBlock[0], 'dshbt-ws-caret')[0];
+const collapseWritesBefore = stateWrites.length;
+oldCaret.props.onClick({ stopPropagation() {} });
+const oldCollapseWrite = stateWrites.slice(collapseWritesBefore).filter((write) => typeof write.next === 'function')[0];
+ok(!!oldCollapseWrite, 'the old section caret toggles its collapsed state');
+const oldCollapsedTree = renderWithState(
+  Browser({ wide: true, useWorkspaces: ageHook, useSessions: ageHook }),
+  oldCollapseWrite ? { [oldCollapseWrite.index]: ['old:'] } : null,
+);
+ok(
+  byClass(oldCollapsedTree, 'dshbt-old').length === 1 &&
+    byClass(oldCollapsedTree, 'dshbt-oldrow').length === 0 &&
+    byClass(byClass(oldCollapsedTree, 'dshbt-old')[0], 'dshbt-count').map(textOf)[0] === '2',
+  'collapsing the old section hides its chats and keeps the count',
+);
+const manualArchiveCalls = [];
+uiWorkspace.archiveSession = async function (id) {
+  manualArchiveCalls.push(id);
+};
+const old32Row = byClass(oldBlock[0], 'dshbt-oldrow').filter((row) => textOf(row).indexOf('Тридцать два дня') >= 0)[0];
+const oldArchiveButton = byClass(old32Row, 'dshbt-oldarchive')[0];
+let archiveClickStopped = 0;
+oldArchiveButton.props.onClick({ stopPropagation() { archiveClickStopped += 1; } });
+await new Promise((resolve) => setTimeout(resolve, 0));
+ok(
+  archiveClickStopped === 1 &&
+    manualArchiveCalls.slice().sort().join(',') === [AGE_THIRTY_TWO_D, AGE_OLD_CHILD].sort().join(','),
+  'the old-root archive button manually archives that chat and its entire branch subtree',
+);
+ok(
+  debug.loadStore().archived.indexOf(AGE_THIRTY_TWO_D) >= 0 && debug.loadStore().archived.indexOf(AGE_OLD_CHILD) >= 0,
+  'manual archive marks the old root and its branch locally',
+);
+delete uiWorkspace.archiveSession;
+document.documentElement.lang = 'zh-CN';
 debug.resetStore();
 
 console.log(log.join('\n'));

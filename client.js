@@ -152,6 +152,8 @@ window.__ModuleLoader__.load({
         archiveWsConfirm: '把这个工作区的所有会话归档并隐藏这个分组？',
         archived: '已归档',
         archivedHeader: '已归档',
+        oldHeader: '较早',
+        oldHint: '超过一个月没有新消息的会话。请手动归档。',
         restoreHint: '点击打开；点右侧箭头还原到树里',
         agoJust: '刚刚',
         agoMin: '分钟前',
@@ -218,6 +220,8 @@ window.__ModuleLoader__.load({
         archiveWsConfirm: 'Archive every session in this workspace and hide the group?',
         archived: 'Archived',
         archivedHeader: 'Archived',
+        oldHeader: 'Older',
+        oldHint: 'Chats with no new messages for over a month. Archive them manually.',
         restoreHint: 'Click to open; the arrow puts it back in the tree',
         agoJust: 'just now',
         agoMin: 'm ago',
@@ -284,6 +288,8 @@ window.__ModuleLoader__.load({
         archiveWsConfirm: 'Архивировать все сессии этого рабочего пространства и скрыть эту группу?',
         archived: 'В архиве',
         archivedHeader: 'В архиве',
+        oldHeader: 'Старые',
+        oldHint: 'Чаты без новых сообщений больше месяца. Архивируйте их вручную.',
         restoreHint: 'Нажмите, чтобы открыть; стрелка справа вернёт элемент в дерево',
         agoJust: 'только что',
         agoMin: 'мин назад',
@@ -640,6 +646,36 @@ window.__ModuleLoader__.load({
       if (b == null) return a;
       return activityTime(b) > activityTime(a) ? b : a;
     }
+    const DAY_MS = 24 * 60 * 60 * 1000;
+    // A month is at most 31 days, so 31d is the last compact age that can
+    // still belong to the ordinary tree. Nothing is archived automatically.
+    const OLD_AFTER_MS = 31 * DAY_MS;
+    function sessionActivityTime(record) {
+      if (!record) return 0;
+      return Math.max(
+        activityTime(record.updatedAt),
+        activityTime(record.updated),
+        activityTime(record.lastActivityAt)
+      );
+    }
+    function compactAge(at, now) {
+      const timestamp = activityTime(at);
+      if (!timestamp) return '';
+      const current = now == null ? Date.now() : activityTime(now);
+      const elapsed = Math.max(0, current - timestamp);
+      const two = function (value) {
+        return value < 10 ? '0' + value : String(value);
+      };
+      if (elapsed < 60 * 60 * 1000) return two(Math.floor(elapsed / (60 * 1000))) + 'm';
+      if (elapsed < DAY_MS) return two(Math.floor(elapsed / (60 * 60 * 1000))) + 'h';
+      return two(Math.floor(elapsed / DAY_MS)) + 'd';
+    }
+    function isOldActivity(at, now) {
+      const timestamp = activityTime(at);
+      if (!timestamp) return false;
+      const current = now == null ? Date.now() : activityTime(now);
+      return current - timestamp > OLD_AFTER_MS;
+    }
     // Sort siblings by the newest visible activity in their recursive subtree.
     // Keep ties in the original order so legacy branch ordering stays stable.
     function sortBySubtreeActivity(ids, nodeById, sessions, extraChildren, isVisible, rankCache) {
@@ -648,12 +684,7 @@ window.__ModuleLoader__.load({
       const visible = typeof isVisible === 'function' ? isVisible : function () { return true; };
       const ownTime = function (id) {
         const record = sessions && typeof sessions.get === 'function' ? sessions.get(id) : null;
-        if (!record) return 0;
-        return Math.max(
-          activityTime(record.updatedAt),
-          activityTime(record.updated),
-          activityTime(record.lastActivityAt)
-        );
+        return sessionActivityTime(record);
       };
       const rank = function (id) {
         if (!id || !visible(id)) return 0;
@@ -2627,6 +2658,19 @@ window.__ModuleLoader__.load({
       });
       const taskStatuses = sTaskStatuses[0];
       const setTaskStatuses = sTaskStatuses[1];
+      const sAgeNow = useState(function () {
+        return Date.now();
+      });
+      const ageNow = sAgeNow[0];
+      const setAgeNow = sAgeNow[1];
+      useEffect(function () {
+        const timer = setInterval(function () {
+          setAgeNow(Date.now());
+        }, 60 * 1000);
+        return function () {
+          clearInterval(timer);
+        };
+      }, []);
       const sessionIds = Array.from(data.sessions.keys()).sort();
       const sessionIdsKey = JSON.stringify(sessionIds);
       useEffect(
@@ -3442,10 +3486,12 @@ window.__ModuleLoader__.load({
         );
       }
 
-      function renderRow(session, depth, isBranch, group, containerKey, siblings) {
+      function renderRow(session, depth, isBranch, group, containerKey, siblings, oldRoot) {
         const id = session.id;
         const title = titleOf(id, isBranch ? session.name : undefined);
         const kids = (group && group.children) || [];
+        const activityAt = activityRankCache.get(id) || sessionActivityTime(data.sessions.get(id));
+        const ageLabel = compactAge(activityAt, ageNow);
         const level = depth + 2; // workspace=1, root conversation=2, first branch=3
         const isExpandable = kids.length > 0;
         const isLevelTwo = level === 2;
@@ -3463,6 +3509,7 @@ window.__ModuleLoader__.load({
               (isBranch ? ' dshbt-branch' : '') +
               (isLevelTwo ? ' dshbt-level-two' : '') +
               (isLevelThree ? ' dshbt-level-three' : '') +
+              (oldRoot ? ' dshbt-oldrow' : '') +
               (drop === id ? ' dshbt-drop' : '') +
               (dropAt && dropAt.id === id ? (dropAt.before ? ' dshbt-drop-before' : ' dshbt-drop-after') : '') +
               (activeId === id ? ' dshbt-active' : ''),
@@ -3586,6 +3633,9 @@ window.__ModuleLoader__.load({
                   : null
               ),
           drop === id ? h('span', { className: 'dshbt-dropbadge' }, L('dropNestBadge')) : null,
+          ageLabel
+            ? h('span', { className: 'dshbt-age', title: agoText(activityAt) }, ageLabel)
+            : null,
           (function () {
             const running = !!(data.sessions.get(id) || {}).running;
             const status = running ? 'running' : taskStatuses[id];
@@ -3598,6 +3648,22 @@ window.__ModuleLoader__.load({
           })(),
           showBranchCounts && isExpandable && depth > 0
             ? h('span', { className: 'dshbt-count' }, String(kids.length))
+            : null,
+          oldRoot
+            ? h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'dshbt-iconbtn dshbt-oldarchive',
+                  title: L('archive'),
+                  'aria-label': L('archive'),
+                  onClick: function (e) {
+                    if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+                    runArchive(id);
+                  },
+                },
+                I('box', 13)
+              )
             : null,
           h(
             'span',
@@ -3735,7 +3801,7 @@ window.__ModuleLoader__.load({
         if (match(node.title) || match(node.name)) return true;
         return liveChildrenOf(node.id).some(nodeMatches);
       }
-      function renderNodes(id, depth, isBranch, containerKey, siblings) {
+      function renderNodes(id, depth, isBranch, containerKey, siblings, oldRoot) {
         if (!isLiveSession(id) || hiddenArchived(id) || unstartedIds.indexOf(id) >= 0) return [];
         const node = groupById.get(id);
         if (node && !nodeMatches(node)) return [];
@@ -3768,7 +3834,8 @@ window.__ModuleLoader__.load({
                 }
               : undefined,
             containerKey,
-            siblings
+            siblings,
+            oldRoot
           ),
           renderDraft(id),
         ];
@@ -3919,6 +3986,7 @@ window.__ModuleLoader__.load({
           )
         : null;
 
+      const oldGroups = [];
       const workspaceBlocks = data.workspaces
         .filter(function (ws) {
           return !boundWs.has(ws.id) && storeHidden.indexOf(ws.id) < 0;
@@ -3927,11 +3995,20 @@ window.__ModuleLoader__.load({
           const top = sortActivityIds(ws.sessionIds.filter(function (id) {
             return isLiveSession(id) && !branchIds.has(id) && !hiddenArchived(id) && unstartedIds.indexOf(id) < 0;
           }), 'ws:' + ws.id);
+          const recentTop = [];
+          const oldTop = [];
+          top.forEach(function (id) {
+            const latest = activityRankCache.get(id) || 0;
+            if (isOldActivity(latest, ageNow)) oldTop.push(id);
+            else recentTop.push(id);
+          });
+          const oldOrdered = pinStartFirst(orderByManualOrder(oldTop, store.orders && store.orders['old:' + ws.id]));
+          if (oldOrdered.length) oldGroups.push({ ws: ws, ids: oldOrdered });
           const rows = [];
           const wsKey = 'ws:' + ws.id;
           const wsCollapsed = collapsed.indexOf(wsKey) >= 0 && !q;
-          top.forEach(function (id) {
-            rows.push.apply(rows, renderNodes(id, 0, false, 'ws:' + ws.id, top));
+          recentTop.forEach(function (id) {
+            rows.push.apply(rows, renderNodes(id, 0, false, 'ws:' + ws.id, recentTop));
           });
           return h(
             'div',
@@ -4059,6 +4136,56 @@ window.__ModuleLoader__.load({
           );
         })
         .filter(Boolean);
+
+      const oldKeys = 'old:';
+      const oldCount = oldGroups.reduce(function (total, group) {
+        return total + group.ids.length;
+      }, 0);
+      const oldCollapsed = collapsed.indexOf(oldKeys) >= 0 && !q;
+      const oldRows = [];
+      if (!oldCollapsed) {
+        oldGroups.forEach(function (group) {
+          group.ids.forEach(function (id) {
+            oldRows.push.apply(oldRows, renderNodes(id, 0, false, 'old:' + group.ws.id, group.ids, true));
+          });
+        });
+      }
+      const oldBlock = oldCount
+        ? h(
+            'div',
+            { className: 'dshbt-ws dshbt-old', key: 'old' },
+            h(
+              'div',
+              { className: 'dshbt-ws-head', title: L('oldHint') },
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'dshbt-ws-caret' + (oldCollapsed ? '' : ' open'),
+                  title: oldCollapsed ? L('expand') : L('collapse'),
+                  onClick: function (e) {
+                    if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+                    toggle(oldKeys);
+                  },
+                },
+                I('caret', 12)
+              ),
+              h(
+                'span',
+                {
+                  className: 'dshbt-ws-title',
+                  style: { cursor: 'pointer' },
+                  onClick: function () {
+                    toggle(oldKeys);
+                  },
+                },
+                L('oldHeader')
+              ),
+              h('span', { className: 'dshbt-count' }, String(oldCount))
+            ),
+            oldCollapsed ? null : oldRows
+          )
+        : null;
 
       // Cascade renderer: workspace -> root sessions -> recursively nested branches.
       // Each trigger only expands its own children; leaves open their exact session id.
@@ -4264,7 +4391,7 @@ window.__ModuleLoader__.load({
               h('textarea', { className: 'dshbt-diag-text', readOnly: true, value: diagText() })
             )
           : null,
-        h('div', { className: 'dshbt-rows' }, workspaceBlocks, archiveBlock),
+        h('div', { className: 'dshbt-rows' }, workspaceBlocks, oldBlock, archiveBlock),
         storeHidden.length
           ? h(
               'button',
@@ -4483,6 +4610,12 @@ window.__ModuleLoader__.load({
       '.dshbt-arcrow:hover{background:' + HOVER + ';color:' + COLOR + ';}',
       '.dshbt-arcrow>.dshbt-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}',
       '.dshbt-arcmeta{flex:none;font-size:10.5px;color:' + MUTED + ';opacity:.75;}',
+      '.dshbt-age{flex:none;font-size:10px;line-height:16px;color:' + MUTED + ';opacity:.58;font-variant-numeric:tabular-nums;white-space:nowrap;letter-spacing:.01em;}',
+      '.dshbt-row:hover>.dshbt-age{opacity:.8;}',
+      '.dshbt-row.dshbt-active>.dshbt-age{color:rgba(255,255,255,.78);opacity:1;}',
+      '.dshbt-oldarchive{flex:none;}',
+      '.dshbt-old{margin-top:6px;border-top:1px solid ' + BORDER + ';padding-top:4px;}',
+      '.dshbt-old>.dshbt-ws-head{color:' + MUTED + ';font-size:12px;}',
       '.dshbt-row{position:relative;display:flex;align-items:center;gap:6px;height:30px;padding-right:6px;border-radius:7px;cursor:grab;-webkit-user-drag:element;color:' + COLOR + ';font-size:13px;}',
       '.dshbt-row:active{cursor:grabbing;}',
       '.dshbt-row:hover{background:' + HOVER + ';}',
@@ -4691,6 +4824,10 @@ window.__ModuleLoader__.load({
         groupsOf: groupsOf,
         activityTime: activityTime,
         latestTimestamp: latestTimestamp,
+        sessionActivityTime: sessionActivityTime,
+        compactAge: compactAge,
+        isOldActivity: isOldActivity,
+        OLD_AFTER_MS: OLD_AFTER_MS,
         sortBySubtreeActivity: sortBySubtreeActivity,
         orderByManualOrder: orderByManualOrder,
         reorderIds: reorderIds,
