@@ -3649,7 +3649,7 @@ window.__ModuleLoader__.load({
               'aria-label': L(status === 'running' ? 'taskRunning' : 'taskUnread'),
             });
           })(),
-          showBranchCounts && isExpandable && depth > 0
+          showBranchCounts && isExpandable
             ? h('span', { className: 'dshbt-count' }, String(kids.length))
             : null,
           oldRoot
@@ -4200,8 +4200,10 @@ window.__ModuleLoader__.load({
         const key = 'session:' + id;
         const path = (parentPath || []).concat(key);
         const open = cascadePath.length >= path.length && path.every(function (part, i) { return cascadePath[i] === part; });
-        const branchCount = showBranchCounts && node && node.count > 0
-          ? h('span', { className: 'dshbt-cascade-count' }, String(node.count))
+        // `groupsOf()` only stores children; there is no precomputed node.count.
+        // Count the same effective children that the cascade actually renders.
+        const branchCount = showBranchCounts && kids.length > 0
+          ? h('span', { className: 'dshbt-cascade-count' }, String(kids.length))
           : null;
         const children = sortActivityIds(kids.map(function (child) { return child.id; }), 'kids:' + id)
           .map(function (childId) { return cascadeSessionNode(childId, path); })

@@ -635,13 +635,38 @@ const plainLevelTwoRows = byClass(browser, 'dshbt-level-two').filter((row) => !r
 ok(plainLevelTwoRows.length === 1 && !plainLevelTwoRows[0].props.className.includes('dshbt-bubble'), 'branchless level-two conversations remain plain rows');
 ok(byClass(browser, 'dshbt-active').length === 0, 'global session data alone does not guess which conversation is active');
 ok(
-  byClass(folderRows[0], 'dshbt-count').length === 0,
-  'top-level conversation folder hides its branch count',
+  byClass(folderRows[0], 'dshbt-count').map(textOf).join(',') === '1',
+  'root-level conversation folder shows its child branch count',
 );
 const countSwitch = byClass(browser, 'dshbt-count-switch')[0];
 ok(!!countSwitch && countSwitch.props['aria-checked'] === true, 'branch count switch starts enabled');
 ok(textOf(countSwitch) === '分支数' && countSwitch.props['aria-label'] === '分支数', 'count switch has a short, explicit label');
 ok(countSwitch.props.title.indexOf('文件夹') >= 0, 'count switch tooltip explains where the counts appear');
+// Reproduce the reported case: collapse the level-two parent and make sure
+// its branch count stays visible on the collapsed folder row.
+const rootCaret = byClass(folderRows[0], 'dshbt-caret')[0];
+const rootCollapseStart = stateWrites.length;
+rootCaret.props.onClick({ stopPropagation() {} });
+const rootCollapseWrite = stateWrites.slice(rootCollapseStart).find((write) => write && typeof write.next === 'function');
+ok(!!rootCollapseWrite, 'root-level parent caret writes the collapsed state');
+const rootCollapsedTree = renderWithState(
+  Browser({ wide: true, useWorkspaces: hookOf(snapshot) }),
+  rootCollapseWrite ? { [rootCollapseWrite.index]: [MASTER] } : null,
+);
+const collapsedRootFolder = byClass(rootCollapsedTree, 'dshbt-folder')[0];
+ok(
+  byClass(rootCollapsedTree, 'dshbt-row').length === 2 && byClass(rootCollapsedTree, 'dshbt-branch').length === 0,
+  'collapsing a root-level parent hides its branch rows',
+);
+ok(
+  !!collapsedRootFolder &&
+    byClass(collapsedRootFolder, 'dshbt-caret')[0].props.className.indexOf('open') < 0,
+  'collapsed root-level parent shows the closed caret',
+);
+ok(
+  byClass(collapsedRootFolder, 'dshbt-count').map(textOf).join(',') === '1',
+  'collapsed root-level parent keeps its branch count',
+);
 countSwitch.props.onClick({ stopPropagation() {} });
 const countsHidden = render(Browser({ wide: true, useWorkspaces: hookOf(snapshot) }));
 ok(byClass(countsHidden, 'dshbt-folder').every((row) => byClass(row, 'dshbt-count').length === 0), 'branch count switch hides branch counts after rerender');
@@ -760,10 +785,15 @@ ok(fourthLevelRows.length === 1, 'fourth-level and deeper nodes keep the branch 
 ok(byClass(deep, 'dshbt-bubble').length === 0, 'no branch depth adds a non-active bubble');
 
 // ------------------------------------------------ cascade menu interaction
+window.localStorage.setItem('dsh.branch-tree.show-branch-counts.v1', 'true');
 const cascadeTree = (path) => renderWithState(
   Browser({ wide: true, useWorkspaces: hookOf(snapshot) }),
   { 10: true, 11: path }
 );
+const cascadeTriggerByLabel = (tree, title) =>
+  byClass(tree, 'dshbt-cascade-trigger').find(
+    (node) => byClass(node, 'dshbt-cascade-label').map(textOf).join('') === title,
+  );
 const workspaceClosed = cascadeTree([]);
 const wsEntryClosed = byClass(workspaceClosed, 'dshbt-cascade-workspace-entry')[0];
 const wsTriggerClosed = byClass(wsEntryClosed, 'dshbt-cascade-trigger')[0];
@@ -785,8 +815,12 @@ ok(
   stateWrites.slice(wsCollapseStart).some((write) => write && write.index === 11 && JSON.stringify(write.next) === JSON.stringify([])),
   'clicking an expanded workspace collapses its path'
 );
-const masterTrigger = byClass(workspaceOpen, 'dshbt-cascade-trigger').find((node) => textOf(node) === '制图小助手');
+const masterTrigger = cascadeTriggerByLabel(workspaceOpen, '制图小助手');
 ok(!!masterTrigger, 'workspace submenu contains the master session');
+ok(
+  byClass(masterTrigger, 'dshbt-cascade-count').map(textOf).join('') === '1',
+  'cascade menu shows the branch count next to an expandable session',
+);
 ok(!masterTrigger.props.onMouseEnter && !masterTrigger.props.onFocus, 'session branches expand only by activation');
 const masterExpandStart = stateWrites.length;
 masterTrigger.props.onClick();
@@ -805,13 +839,18 @@ ok(
   'workspace and session cascade entries do not create native tooltips'
 );
 const openStart = calls.opened.length;
-const otherTrigger = byClass(workspaceOpen, 'dshbt-cascade-trigger').find((node) => textOf(node) === 'FTIR 成岩-地层');
+const otherTrigger = cascadeTriggerByLabel(workspaceOpen, 'FTIR 成岩-地层');
+ok(!!otherTrigger && byClass(otherTrigger, 'dshbt-cascade-count').length === 0, 'leaf sessions in the cascade menu have no branch count');
 otherTrigger.props.onClick();
 ok(calls.opened.length === openStart + 1 && calls.opened[openStart] === OTHER, 'leaf click opens the exact session id');
 
 const masterOpen = cascadeTree(['ws:ws-1', 'session:' + MASTER]);
-const topTrigger = byClass(masterOpen, 'dshbt-cascade-trigger').find((node) => textOf(node) === '熊的演化');
+const topTrigger = cascadeTriggerByLabel(masterOpen, '熊的演化');
 ok(!!topTrigger, 'first-level branch appears inside its master session');
+ok(
+  byClass(topTrigger, 'dshbt-cascade-count').map(textOf).join('') === '1',
+  'nested cascade parents show the count of the branches they contain',
+);
 ok(!topTrigger.props.onMouseEnter && !topTrigger.props.onFocus, 'nested branch does not expand on hover or focus');
 const nestedPathStart = stateWrites.length;
 const openBeforeNestedPath = calls.opened.length;
@@ -825,7 +864,7 @@ ok(
   byClass(nestedMenu, 'dshbt-cascade-trigger').every((node) => !node.props.title),
   'nested cascade entries do not create native tooltips'
 );
-const nestedTrigger = byClass(nestedMenu, 'dshbt-cascade-trigger').find((node) => textOf(node) === '头骨图');
+const nestedTrigger = cascadeTriggerByLabel(nestedMenu, '头骨图');
 ok(!!nestedTrigger, 'deep branch appears after clicking each ancestor');
 const nestedOpenStart = calls.opened.length;
 nestedTrigger.props.onClick();
@@ -833,6 +872,13 @@ ok(
   calls.opened.length === nestedOpenStart + 1 && calls.opened[nestedOpenStart] === nested.branchId,
   'deepest leaf click opens its exact session id'
 );
+window.localStorage.setItem('dsh.branch-tree.show-branch-counts.v1', 'false');
+const countsOffCascade = cascadeTree(['ws:ws-1', 'session:' + MASTER]);
+ok(
+  byClass(countsOffCascade, 'dshbt-cascade-count').length === 0,
+  'disabled branch count switch also hides counts in the cascade menu',
+);
+window.localStorage.setItem('dsh.branch-tree.show-branch-counts.v1', 'true');
 
 const renameTree = cascadeTree([]);
 const renameButton = byClass(renameTree, 'dshbt-icon-btn').find((node) => node.props.title === '重命名');
