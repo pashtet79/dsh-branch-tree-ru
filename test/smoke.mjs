@@ -1937,6 +1937,87 @@ ok(
   debug.loadStore().archived.join(',') === AGE_ARCHIVED,
   'rendering old chats never archives them automatically',
 );
+// The right-hand slot is shared: an expanded parent keeps its compact age,
+// while a collapsed parent replaces that age with the branch count in place.
+const ageParentRow = rowByTitle(ageTree, 'Родитель со свежей веткой');
+const ageParentSlotClasses = ageParentRow.children.map((child) =>
+  typeof child.props.className === 'string' ? child.props.className : '',
+);
+const ageParentSlot = ageParentSlotClasses.findIndex((name) =>
+  name.split(/\s+/).includes('dshbt-age') || name.split(/\s+/).includes('dshbt-count'),
+);
+ok(
+  ageParentSlot >= 0 &&
+    ageParentSlotClasses[ageParentSlot].split(/\s+/).includes('dshbt-age') &&
+    byClass(ageParentRow, 'dshbt-age').map(textOf).join(',') === '02h' &&
+    byClass(ageParentRow, 'dshbt-count').length === 0 &&
+    byClass(ageParentRow, 'dshbt-branch').length === 0,
+  'expanded parent keeps its last-message time in the right-hand slot, without a count',
+);
+const ageParentCaret = byClass(ageParentRow, 'dshbt-caret')[0];
+const ageParentCollapseStart = stateWrites.length;
+ageParentCaret.props.onClick({ stopPropagation() {} });
+const ageParentCollapseWrite = stateWrites
+  .slice(ageParentCollapseStart)
+  .find((write) => write && typeof write.next === 'function');
+ok(!!ageParentCollapseWrite, 'parent with an age badge writes its collapsed state');
+const collapsedAgeParentTree = renderWithState(
+  Browser({ wide: true, useWorkspaces: ageHook, useSessions: ageHook }),
+  ageParentCollapseWrite ? { [ageParentCollapseWrite.index]: [AGE_PARENT] } : null,
+);
+const collapsedAgeParentRow = rowByTitle(collapsedAgeParentTree, 'Родитель со свежей веткой');
+const collapsedAgeParentSlotClasses = collapsedAgeParentRow
+  ? collapsedAgeParentRow.children.map((child) =>
+      typeof child.props.className === 'string' ? child.props.className : '',
+    )
+  : [];
+const collapsedAgeParentSlot = collapsedAgeParentSlotClasses.findIndex((name) =>
+  name.split(/\s+/).includes('dshbt-age') || name.split(/\s+/).includes('dshbt-count'),
+);
+ok(
+  !!collapsedAgeParentRow &&
+    !byClass(collapsedAgeParentTree, 'dshbt-row').some((row) =>
+      textOf(row).includes('Свежая ветка родителя'),
+    ),
+  'collapsing the parent hides its branch row',
+);
+ok(
+  collapsedAgeParentSlot === ageParentSlot &&
+    collapsedAgeParentSlotClasses[collapsedAgeParentSlot].split(/\s+/).includes('dshbt-count') &&
+    byClass(collapsedAgeParentRow, 'dshbt-count').map(textOf).join(',') === '1' &&
+    byClass(collapsedAgeParentRow, 'dshbt-age').length === 0,
+  'collapsed parent replaces its last-message time with the branch count in the same right-hand slot',
+);
+ok(
+  textOf(collapsedAgeParentRow).indexOf('02h') < 0 &&
+    ageTextByTitle(collapsedAgeParentTree, 'Шесть минут') === '06m' &&
+    ageTextByTitle(collapsedAgeParentTree, 'Один день') === '01d',
+  'other rows keep their ages and the collapsed parent does not also show its own age',
+);
+const ageCountSwitch = byClass(ageTree, 'dshbt-count-switch')[0];
+ageCountSwitch.props.onClick({ stopPropagation() {} });
+const collapsedAgeParentNoCountsTree = renderWithState(
+  Browser({ wide: true, useWorkspaces: ageHook, useSessions: ageHook }),
+  ageParentCollapseWrite ? { [ageParentCollapseWrite.index]: [AGE_PARENT] } : null,
+);
+const collapsedAgeParentNoCountsRow = rowByTitle(collapsedAgeParentNoCountsTree, 'Родитель со свежей веткой');
+const collapsedAgeParentNoCountsSlot = collapsedAgeParentNoCountsRow
+  ? collapsedAgeParentNoCountsRow.children.findIndex((child) => {
+      const name = typeof child.props.className === 'string' ? child.props.className : '';
+      return name.split(/\s+/).includes('dshbt-age') || name.split(/\s+/).includes('dshbt-count');
+    })
+  : -1;
+ok(
+  !!collapsedAgeParentNoCountsRow &&
+    collapsedAgeParentNoCountsSlot === ageParentSlot &&
+    byClass(collapsedAgeParentNoCountsRow, 'dshbt-count').length === 0 &&
+    byClass(collapsedAgeParentNoCountsRow, 'dshbt-age').map(textOf).join(',') === '02h' &&
+    !byClass(collapsedAgeParentNoCountsTree, 'dshbt-row').some((row) =>
+      textOf(row).includes('Свежая ветка родителя'),
+    ),
+  'with counts disabled a collapsed parent falls back to its last-message time in the same slot',
+);
+window.localStorage.setItem('dsh.branch-tree.show-branch-counts.v1', 'true');
 const oldCaret = byClass(oldBlock[0], 'dshbt-ws-caret')[0];
 const collapseWritesBefore = stateWrites.length;
 oldCaret.props.onClick({ stopPropagation() {} });

@@ -55,7 +55,7 @@ window.__ModuleLoader__.load({
         taskRunning: '任务进行中',
         taskUnread: '任务已完成，尚未查看',
         branchCounts: '分支数',
-        branchCountsHint: '仅在文件夹和“全部对话”菜单中已折叠的项旁显示嵌套分支的数量',
+        branchCountsHint: '在已折叠的文件夹和“全部对话”菜单的折叠项旁，用嵌套分支数代替最后消息时间；已展开的项不显示',
         untitledSession: '会话 ',
         startSession: '开始',
         digestModel: '模型摘要',
@@ -85,7 +85,7 @@ window.__ModuleLoader__.load({
         taskRunning: 'Task in progress',
         taskUnread: 'Task completed, unread',
         branchCounts: 'Branch counts',
-        branchCountsHint: 'Show the number of nested branches only on collapsed items in the sidebar and the “All conversations” menu',
+        branchCountsHint: 'On collapsed folders and collapsed items in the “All conversations” menu, show the number of nested branches instead of the last message time; expanded items hide it',
         untitledSession: 'Session ',
         startSession: 'Start',
         digestModel: 'model digest',
@@ -115,7 +115,7 @@ window.__ModuleLoader__.load({
         taskRunning: 'Задача выполняется',
         taskUnread: 'Задача завершена, не просмотрено',
         branchCounts: 'Число веток',
-        branchCountsHint: 'Показывать число вложенных веток только у свёрнутых чатов с ветками (в дереве и меню «Все диалоги»)',
+        branchCountsHint: 'У свёрнутых чатов с ветками показывать число вложенных веток вместо времени последнего сообщения; у раскрытых число скрыто (в дереве и меню «Все диалоги»)',
         untitledSession: 'Сессия ',
         startSession: 'Начало',
         digestModel: 'сводка модели',
@@ -3501,6 +3501,7 @@ window.__ModuleLoader__.load({
         const isLevelThree = level === 3;
         const isFolder = isLevelTwo && isExpandable;
         const isCollapsed = collapsed.indexOf(id) >= 0 && !q;
+        const showCollapsedBranchCount = showBranchCounts && isExpandable && isCollapsed;
         const editing = renaming === id;
         return h(
           'div',
@@ -3636,9 +3637,14 @@ window.__ModuleLoader__.load({
                   : null
               ),
           drop === id ? h('span', { className: 'dshbt-dropbadge' }, L('dropNestBadge')) : null,
-          ageLabel
-            ? h('span', { className: 'dshbt-age', title: agoText(activityAt) }, ageLabel)
-            : null,
+          // The right-hand slot holds the age, or — for a collapsed parent —
+          // the branch count instead. Never both: the age must stay in place
+          // on every other row, and expanding the parent brings it back.
+          showCollapsedBranchCount
+            ? h('span', { className: 'dshbt-count' }, String(kids.length))
+            : ageLabel
+              ? h('span', { className: 'dshbt-age', title: agoText(activityAt) }, ageLabel)
+              : null,
           (function () {
             const running = !!(data.sessions.get(id) || {}).running;
             const status = running ? 'running' : taskStatuses[id];
@@ -3649,11 +3655,6 @@ window.__ModuleLoader__.load({
               'aria-label': L(status === 'running' ? 'taskRunning' : 'taskUnread'),
             });
           })(),
-          // A count is a hint about hidden children: once the parent is
-          // expanded, the branches are already visible and no badge is needed.
-          showBranchCounts && isExpandable && isCollapsed
-            ? h('span', { className: 'dshbt-count' }, String(kids.length))
-            : null,
           oldRoot
             ? h(
                 'button',
