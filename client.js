@@ -55,7 +55,7 @@ window.__ModuleLoader__.load({
         taskRunning: '任务进行中',
         taskUnread: '任务已完成，尚未查看',
         branchCounts: '分支数',
-        branchCountsHint: '在文件夹和“全部对话”菜单中显示嵌套分支的数量',
+        branchCountsHint: '仅在文件夹和“全部对话”菜单中已折叠的项旁显示嵌套分支的数量',
         untitledSession: '会话 ',
         startSession: '开始',
         digestModel: '模型摘要',
@@ -85,7 +85,7 @@ window.__ModuleLoader__.load({
         taskRunning: 'Task in progress',
         taskUnread: 'Task completed, unread',
         branchCounts: 'Branch counts',
-        branchCountsHint: 'Show the number of nested branches on folders and in the “All conversations” menu',
+        branchCountsHint: 'Show the number of nested branches only on collapsed items in the sidebar and the “All conversations” menu',
         untitledSession: 'Session ',
         startSession: 'Start',
         digestModel: 'model digest',
@@ -115,7 +115,7 @@ window.__ModuleLoader__.load({
         taskRunning: 'Задача выполняется',
         taskUnread: 'Задача завершена, не просмотрено',
         branchCounts: 'Число веток',
-        branchCountsHint: 'Показывать у папок и в меню «Все диалоги» число вложенных веток',
+        branchCountsHint: 'Показывать число вложенных веток только у свёрнутых чатов с ветками (в дереве и меню «Все диалоги»)',
         untitledSession: 'Сессия ',
         startSession: 'Начало',
         digestModel: 'сводка модели',
@@ -3649,7 +3649,9 @@ window.__ModuleLoader__.load({
               'aria-label': L(status === 'running' ? 'taskRunning' : 'taskUnread'),
             });
           })(),
-          showBranchCounts && isExpandable
+          // A count is a hint about hidden children: once the parent is
+          // expanded, the branches are already visible and no badge is needed.
+          showBranchCounts && isExpandable && isCollapsed
             ? h('span', { className: 'dshbt-count' }, String(kids.length))
             : null,
           oldRoot
@@ -4201,8 +4203,9 @@ window.__ModuleLoader__.load({
         const path = (parentPath || []).concat(key);
         const open = cascadePath.length >= path.length && path.every(function (part, i) { return cascadePath[i] === part; });
         // `groupsOf()` only stores children; there is no precomputed node.count.
-        // Count the same effective children that the cascade actually renders.
-        const branchCount = showBranchCounts && kids.length > 0
+        // Count the same effective children that the cascade actually renders,
+        // and only while the parent is collapsed — an open submenu shows them.
+        const branchCount = showBranchCounts && kids.length > 0 && !open
           ? h('span', { className: 'dshbt-cascade-count' }, String(kids.length))
           : null;
         const children = sortActivityIds(kids.map(function (child) { return child.id; }), 'kids:' + id)
